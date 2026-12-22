@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>AIV Task</title>
 <style>
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--dim:#6b6860;--line:#e2dfd8;--aiv:#ffd23f;--rosso:#c0392b;--verde:#2e7d32;--giallo:#fff2cc}
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--dim:#6b6860;--line:#e2dfd8;--aiv:#ffd23f;--rosso:#c0392b;--verde:#2e7d32;--giallo:#fff2cc;--we:#efede8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:#1d1d1f;color:#fff;padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
@@ -15,7 +15,9 @@ header h1 span{background:var(--aiv);color:#1d1d1f;border-radius:6px;padding:1px
 header .chi{margin-left:auto;font-size:14px;color:#ddd}
 header .chi button{margin-left:8px}
 main{max-width:980px;margin:0 auto;padding:18px 16px 40px}
-.tabs{display:flex;gap:6px;margin-bottom:14px}
+main.largo{max-width:none}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
+.tabs .sync{margin-left:auto;font-size:13px;color:var(--dim)}
 button{font:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 14px;cursor:pointer;color:var(--ink)}
 button:hover{border-color:var(--dim)}
 button.primary{background:#1d1d1f;color:#fff;border-color:#1d1d1f}
@@ -39,13 +41,53 @@ textarea{min-height:60px;resize:vertical}
 .task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
 .task:first-of-type{border-top:0}
 .task .t{font-weight:600}
-.task .late{color:var(--rosso);font-weight:600}
+.late{color:var(--rosso);font-weight:600}
 .stati{display:flex;gap:10px;font-size:13px}
 .stati label{margin:0;font-weight:400;display:flex;align-items:center;gap:4px}
 .stati input{width:18px;height:18px}
 .fatto .t{text-decoration:line-through;color:var(--dim)}
-.msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:90vw}
+.msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:90vw;z-index:9}
 .err{color:var(--rosso)}
+
+/* vista mensile */
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.barra h2{margin:0 6px;min-width:150px;text-align:center}
+.barra select{width:auto}
+.barra label.ck{display:flex;align-items:center;gap:6px;margin:0;font-weight:400}
+.barra label.ck input{width:auto}
+.mese{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.riga{display:grid;grid-template-columns:var(--cols);min-width:max-content;border-top:1px solid var(--line);align-items:stretch}
+.riga:first-child{border-top:0}
+.riga > div{grid-row:1;min-height:34px}
+.riga > .bar{min-height:0}
+.msrow > div{min-height:26px}
+.nome{position:sticky;left:0;background:var(--card);z-index:2;padding:6px 10px;font-size:13px;border-right:1px solid var(--line);overflow:hidden}
+.nome .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nome .c{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line);background:var(--card);position:sticky;z-index:2}
+.st input{width:16px;height:16px;margin:0}
+.st.h{font-size:11px;font-weight:600;color:var(--dim)}
+.g{border-right:1px solid #f1efea}
+.g.we{background:var(--we)}
+.g.oggi{background:#fff6d6}
+.g.ms{border-right:3px solid var(--rosso)}
+.testa .g{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--dim);line-height:1.15}
+.testa .g b{font-size:13px;color:var(--ink)}
+.testa .nome{font-weight:600}
+.msrow .nome{color:var(--rosso);font-weight:600}
+.msbar{align-self:stretch;justify-self:end;width:6px;background:var(--rosso);border-radius:2px;margin:4px 0;z-index:1}
+.mslab{align-self:center;color:var(--rosso);font-weight:700;font-size:12px;white-space:nowrap;padding:1px 6px;z-index:1;background:var(--card);border-radius:4px;width:max-content}
+.mslab.sx{justify-self:end}
+.bar{align-self:center;height:3px;background:var(--ink);position:relative;margin:0 9px;z-index:1;pointer-events:none}
+.bar::before,.bar::after{content:"";position:absolute;top:50%;width:10px;height:10px;transform:translateY(-50%);background:var(--ink)}
+.bar::before{left:-9px;border-radius:50%}
+.bar::after{right:-9px;border-radius:2px}
+.bar.aperta-i::before{display:none}
+.bar.aperta-f::after{display:none}
+.bar.aperta-i{margin-left:0}
+.bar.aperta-f{margin-right:0}
+.riga.fatta .bar,.riga.fatta .bar::before,.riga.fatta .bar::after{background:#b8b4ab}
+.riga.fatta .nome .t{text-decoration:line-through;color:var(--dim)}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -63,68 +105,99 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const mem = { get(k){ try{ return localStorage.getItem('aivtask-'+k) || ''; }catch(e){ return ''; } },
               set(k,v){ try{ localStorage.setItem('aivtask-'+k, v); }catch(e){} } };
 const gg = iso => iso ? iso.split('-').reverse().join('/') : '';
+const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+const GS = ['D','L','M','M','G','V','S'];
+const STATI = [['s1','Iniziato','I'],['s2','In progress','P'],['s3','Concluso','C']];
+
+// link di invito: #s=<id deployment>&c=<codice>
 const invito = new URLSearchParams(location.hash.slice(1));
 if(invito.get('s')) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
 if(invito.get('c')) mem.set('codice', invito.get('c'));
 if(location.hash) history.replaceState(null, '', location.pathname + location.search);
 const api = mem.get('api');
-let codice = mem.get('codice'), nome = mem.get('nome'), D = null, vista = 'mie', mostraConcluse = false, task = [], controllata = null;
+let codice = mem.get('codice'), nome = mem.get('nome');
+let D = null, vista = mem.get('vista') || 'mie', mostraConcluse = false, controllata = null;
+let meseVisto = null, filtroChi = mem.get('filtro') || '', meseConcluse = false;
 
-const AZIONI = { webDati:'dati', webMieTask:'mie', webStato:'stato', webControlla:'controlla', webProponi:'proponi' };
-const CAMPI = { webDati:[], webMieTask:['nome'], webStato:['nome','riga','task','campo','valore'], webControlla:['bozza'], webProponi:['bozza','nome'] };
-async function chiama(fn, codiceArg, ...args){
+async function chiama(azione, extra){
   if(!api) throw new Error('Codice non valido: manca il link di invito.');
-  const corpo = { azione: AZIONI[fn], codice: codiceArg };
-  CAMPI[fn].forEach((k, i) => corpo[k] = args[i]);
   let r;
   try{
-    r = await fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
+    r = await fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ azione, codice }, extra || {})) });
   }catch(e){ throw new Error('Non riesco a raggiungere il foglio. Controlla la connessione e riprova.'); }
   const j = await r.json().catch(() => ({ ok:false, errore:'Risposta non valida dallo script.' }));
   if(!j.ok) throw new Error(j.errore);
   return j.dati;
 }
 function avviso(t){ const m = $('#msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(avviso.t); avviso.t = setTimeout(() => m.style.display = 'none', 4500); }
+const salvaCache = () => mem.set('cache', JSON.stringify(D));
+const puoModificare = t => t.chi.split(',').map(s => s.trim()).includes(nome) || (D.supervisori || []).includes(nome);
+const mie = () => D.tasks.filter(t => t.chi.split(',').map(s => s.trim()).includes(nome));
 
+/* ---------- avvio: mostra subito i dati salvati, poi aggiorna dal foglio ---------- */
 async function avvio(){
-  try{ D = await chiama('webDati', codice); }
-  catch(e){ return schermataAccesso(String(e.message || e).includes('Codice') ? 'Codice non valido.' : 'Errore: ' + (e.message || e)); }
+  try{ D = JSON.parse(mem.get('cache') || 'null'); }catch(e){ D = null; }
+  if(D && D.tasks && codice){ dopoDati(true); }
+  try{
+    D = await chiama('tutto'); salvaCache();
+  }catch(e){
+    if(String(e.message).includes('Codice')) return schermataAccesso('Codice non valido.');
+    if(!D || !D.tasks) return schermataAccesso('Errore: ' + e.message);
+    sync('Non aggiornato: ' + e.message); return;
+  }
+  dopoDati(false);
+}
+function dopoDati(daCache){
   if(!nome || !D.team.includes(nome)) return schermataNome();
   $('#chi').innerHTML = `${esc(nome)} <button id="cambia">Cambia</button>`;
   $('#cambia').onclick = () => { nome = ''; mem.set('nome',''); schermataNome(); };
+  if(!daCache && vista === 'nuova' && $('#f-task')) { sync(''); return; } // non cancellare il modulo mentre si scrive
   render();
+  sync(daCache ? 'Aggiorno…' : '');
 }
+function sync(t){ const s = $('#sync'); if(s) s.textContent = t; }
 
 function schermataAccesso(errore){
+  $('#chi').textContent = '';
+  $('#app').className = '';
   $('#app').innerHTML = `<div class="card"><h2>Codice del team</h2><p class="muted">${api ? 'Lo trovi nel messaggio fissato su Discord. Lo chiedo una volta sola.' : 'Apri la pagina dal link di invito fissato su Discord: contiene già tutto.'}</p>
     <input id="cod" type="password" autocomplete="off" aria-label="Codice del team"><div class="azioni"><button class="primary" id="entra">Entra</button></div>
     ${errore ? `<p class="err">${esc(errore)}</p>` : ''}</div>`;
-  $('#entra').onclick = () => { codice = $('#cod').value.trim(); mem.set('codice', codice); $('#app').innerHTML = '<p class="muted">Carico…</p>'; avvio(); };
+  $('#entra').onclick = () => { codice = $('#cod').value.trim(); mem.set('codice', codice); mem.set('cache',''); $('#app').innerHTML = '<p class="muted">Carico…</p>'; avvio(); };
 }
-
 function schermataNome(){
   $('#chi').textContent = '';
+  $('#app').className = '';
   $('#app').innerHTML = `<div class="card"><h2>Chi sei?</h2><p class="muted">Scegli il tuo nome: lo ricordo su questo computer.</p>
     <select id="nome" aria-label="Il tuo nome"><option value="">Scegli…</option>${D.team.map(n => `<option>${esc(n)}</option>`).join('')}</select>
     <div class="azioni"><button class="primary" id="ok">Continua</button></div></div>`;
-  $('#ok').onclick = () => { const v = $('#nome').value; if(!v) return; nome = v; mem.set('nome', v); avvio(); };
+  $('#ok').onclick = () => { const v = $('#nome').value; if(!v) return; nome = v; mem.set('nome', v); dopoDati(false); };
 }
 
 function render(){
-  $('#app').innerHTML = `<div class="tabs"><button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button><button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button></div><div id="vista"></div>`;
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { vista = b.dataset.v; render(); });
-  vista === 'mie' ? vistaMie() : vistaNuova();
+  $('#app').className = vista === 'mese' ? 'largo' : '';
+  $('#app').innerHTML = `<div class="tabs">
+      <button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button>
+      <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>
+      <button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button>
+      <span class="sync" id="sync"></span><button id="ric">Ricarica</button></div><div id="vista"></div>`;
+  document.querySelectorAll('.tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; mem.set('vista', vista); render(); });
+  $('#ric').onclick = async () => { sync('Aggiorno…'); try{ D = await chiama('tutto'); salvaCache(); render(); avviso('Dati aggiornati'); }catch(e){ sync(''); avviso(e.message); } };
+  ({ mie: vistaMie, mese: vistaMese, nuova: vistaNuova })[vista]();
+}
+
+/* spunta di uno stato: aggiorna subito la pagina, poi il foglio */
+async function cambiaStato(c, t, k){
+  const v = c.checked; c.disabled = true;
+  try{ await chiama('stato', { nome, riga: t.riga, task: t.task, campo: k, valore: v }); t[k] = v; salvaCache(); avviso('Salvato nel foglio'); return true; }
+  catch(e){ c.checked = !v; avviso(e.message); return false; }
+  finally{ c.disabled = false; }
 }
 
 /* ---------- le mie task ---------- */
-async function vistaMie(){
-  $('#vista').innerHTML = '<p class="muted">Carico le tue task…</p>';
-  try{ task = await chiama('webMieTask', codice, nome); }
-  catch(e){ $('#vista').innerHTML = `<p class="err">${esc(e.message || e)}</p>`; return; }
-  disegnaMie();
-}
-function disegnaMie(){
-  const oggi = D.oggi, fra7 = new Date(oggi + 'T12:00:00'); fra7.setDate(fra7.getDate() + 7);
+function vistaMie(){
+  const task = mie(), oggi = D.oggi;
+  const fra7 = new Date(oggi + 'T12:00:00'); fra7.setDate(fra7.getDate() + 7);
   const lim = fra7.toISOString().slice(0,10);
   const aperte = task.filter(t => !t.s3).sort((a,b) => (a.fine||'9').localeCompare(b.fine||'9'));
   const gruppi = [
@@ -136,19 +209,85 @@ function disegnaMie(){
   const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
       <div><div class="t">${esc(t.task)}</div>
       <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${t.chi.split(',').length > 1 ? ' · con ' + esc(t.chi.split(',').map(s=>s.trim()).filter(n=>n!==nome).join(', ')) : ''}</div></div>
-      <div class="stati">${[['s1','Iniziato'],['s2','In progress'],['s3','Concluso']].map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}</div></div>`;
+      <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}</div></div>`;
   $('#vista').innerHTML = gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
     + (aperte.length ? '' : '<div class="card"><p class="muted">Nessuna task aperta assegnata a te.</p></div>')
-    + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '')
-    + '<p class="muted"><button id="ric">Ricarica</button></p>';
-  $('#tgl') && ($('#tgl').onclick = () => { mostraConcluse = !mostraConcluse; disegnaMie(); });
-  $('#ric').onclick = vistaMie;
+    + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '');
+  $('#tgl') && ($('#tgl').onclick = () => { mostraConcluse = !mostraConcluse; vistaMie(); });
   document.querySelectorAll('.stati input').forEach(c => c.onchange = async () => {
-    const r = +c.closest('.task').dataset.r, t = task.find(x => x.riga === r), k = c.dataset.k, v = c.checked;
-    c.disabled = true;
-    try{ await chiama('webStato', codice, nome, r, t.task, k, v); t[k] = v; avviso('Salvato nel foglio'); if(k === 's3') disegnaMie(); }
-    catch(e){ c.checked = !v; avviso(e.message || String(e)); }
-    c.disabled = false;
+    const t = D.tasks.find(x => x.riga === +c.closest('.task').dataset.r);
+    if(await cambiaStato(c, t, c.dataset.k) && c.dataset.k === 's3') vistaMie();
+  });
+}
+
+/* ---------- vista mensile ---------- */
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function vistaMese(){
+  if(!meseVisto){ const o = new Date(D.oggi + 'T12:00:00'); meseVisto = { a: o.getFullYear(), m: o.getMonth() }; }
+  const { a, m } = meseVisto, nGiorni = new Date(a, m + 1, 0).getDate();
+  const primo = iso(new Date(a, m, 1)), ultimo = iso(new Date(a, m, nGiorni));
+  const giorni = [...Array(nGiorni)].map((_, i) => new Date(a, m, i + 1));
+  const msMese = D.milestones.filter(x => x.fine && x.fine >= primo && x.fine <= ultimo).sort((x,y) => x.fine.localeCompare(y.fine));
+  const giorniMs = new Set(msMese.map(x => +x.fine.slice(8)));
+  const task = D.tasks
+    .filter(t => (t.ini || t.fine) && (t.ini || t.fine) <= ultimo && (t.fine || t.ini) >= primo)
+    .filter(t => !filtroChi || t.chi.split(',').map(s => s.trim()).includes(filtroChi))
+    .filter(t => meseConcluse || !t.s3)
+    .sort((x,y) => (x.ini||x.fine).localeCompare(y.ini||y.fine) || (x.fine||'').localeCompare(y.fine||''));
+
+  const C0 = 5; // colonne: nome, I, P, C, poi i giorni (dalla 5)
+  const cols = `var(--nome) repeat(3,28px) repeat(${nGiorni},30px)`;
+  const celle = (extra) => giorni.map((d, i) => {
+    const cl = ['g'];
+    if(d.getDay() === 0 || d.getDay() === 6) cl.push('we');
+    if(iso(d) === D.oggi) cl.push('oggi');
+    if(giorniMs.has(i + 1)) cl.push('ms');
+    return `<div class="${cl.join(' ')}" style="grid-column:${C0 + i}">${extra ? extra(d) : ''}</div>`;
+  }).join('');
+  const stSticky = i => `style="grid-column:${2 + i};left:calc(var(--nome) + ${i * 28}px)"`;
+
+  const testa = `<div class="riga testa"><div class="nome" style="grid-column:1">Task <span class="muted">${task.length}</span></div>
+    ${STATI.map(([k,l,s], i) => `<div class="st h" ${stSticky(i)} title="${l}">${s}</div>`).join('')}
+    ${celle(d => `<span>${GS[d.getDay()]}</span><b>${d.getDate()}</b>`)}</div>`;
+
+  const righeMs = msMese.map(x => {
+    const g = +x.fine.slice(8), col = C0 + g - 1, vicinoFine = nGiorni - g < 9;
+    const lab = `<div class="mslab${vicinoFine ? ' sx' : ''}" style="grid-column:${vicinoFine ? `${C0} / ${col}` : `${col + 1} / ${C0 + nGiorni}`}">#${x.n} ${esc(x.nome)} · ${gg(x.fine)}</div>`;
+    return `<div class="riga msrow"><div class="nome" style="grid-column:1">Milestone #${x.n}</div>
+      ${STATI.map((_, i) => `<div class="st" ${stSticky(i)}></div>`).join('')}
+      ${celle()}<div class="msbar" style="grid-column:${col}"></div>${lab}</div>`;
+  }).join('');
+
+  const righe = task.map(t => {
+    const ini = t.ini || t.fine, fine = t.fine || t.ini;
+    const gi = ini < primo ? 1 : +ini.slice(8), gf = fine > ultimo ? nGiorni : +fine.slice(8);
+    const cl = ['bar']; if(ini < primo) cl.push('aperta-i'); if(fine > ultimo) cl.push('aperta-f');
+    const ok = puoModificare(t);
+    return `<div class="riga${t.s3 ? ' fatta' : ''}" data-r="${t.riga}">
+      <div class="nome" style="grid-column:1" title="${esc(t.task)}${t.ms ? '\n' + esc(t.ms) : ''}\n${gg(t.ini)} → ${gg(t.fine)}">
+        <div class="t">${esc(t.task)}</div><div class="c">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < D.oggi ? 'late' : ''}">${gg(t.fine)}</span></div></div>
+      ${STATI.map(([k,l], i) => `<div class="st" ${stSticky(i)}><input type="checkbox" data-k="${k}" title="${l}" aria-label="${l}"${t[k] ? ' checked' : ''}${ok ? '' : ' disabled'}></div>`).join('')}
+      ${celle()}<div class="${cl.join(' ')}" style="grid-column:${C0 + gi - 1} / ${C0 + gf}"></div></div>`;
+  }).join('');
+
+  const persone = [...D.team].sort();
+  $('#vista').innerHTML = `<div class="barra">
+      <button id="prec" aria-label="Mese precedente">◀</button><h2>${MESI[m]} ${a}</h2><button id="succ" aria-label="Mese successivo">▶</button>
+      <button id="oggi">Oggi</button>
+      <select id="filtro" aria-label="Filtra per persona"><option value="">Tutto il team</option>${persone.map(p => `<option${p===filtroChi?' selected':''}>${esc(p)}</option>`).join('')}</select>
+      <label class="ck"><input type="checkbox" id="mc"${meseConcluse ? ' checked' : ''}>Mostra le concluse</label>
+      <span class="muted">I = Iniziato · P = In progress · C = Concluso</span></div>
+    <div class="mese" style="--cols:${cols};--nome:280px">${testa}${righeMs}${righe || `<div class="riga"><div class="nome" style="grid-column:1"><span class="muted">Nessuna task in questo mese.</span></div></div>`}</div>`;
+
+  const sposta = d => { const x = new Date(a, m + d, 1); meseVisto = { a: x.getFullYear(), m: x.getMonth() }; vistaMese(); };
+  $('#prec').onclick = () => sposta(-1);
+  $('#succ').onclick = () => sposta(1);
+  $('#oggi').onclick = () => { meseVisto = null; vistaMese(); };
+  $('#filtro').onchange = e => { filtroChi = e.target.value; mem.set('filtro', filtroChi); vistaMese(); };
+  $('#mc').onchange = e => { meseConcluse = e.target.checked; vistaMese(); };
+  document.querySelectorAll('.mese .st input').forEach(c => c.onchange = async () => {
+    const t = D.tasks.find(x => x.riga === +c.closest('.riga').dataset.r);
+    if(await cambiaStato(c, t, c.dataset.k) && c.dataset.k === 's3') vistaMese();
   });
 }
 
@@ -180,30 +319,29 @@ function mostraEsito(e){
     + (e.cons.length ? `<div><b>Consigli dello script</b><ul>${e.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
 }
 async function controlla(){
-  const b = bozza(); $('#ctrl').disabled = true; $('#esito').innerHTML = '<span class="muted">Controllo…</span>';
+  $('#ctrl').disabled = true; $('#esito').innerHTML = '<span class="muted">Controllo…</span>';
   try{
-    const e = await chiama('webControlla', codice, b);
-    // i suggerimenti riempiono i campi vuoti, evidenziati in giallo
+    const e = await chiama('controlla', { bozza: bozza() });
     [['f-ms', e.ms], ['f-prog', e.prog], ['f-mod', e.mod]].forEach(([id, v]) => {
       const el = $('#' + id); if(!el.value && v){ el.value = v; el.classList.add('sug'); }
     });
     mostraEsito(e);
     controllata = e.err.length ? null : JSON.stringify(bozza());
     $('#invia').disabled = !!e.err.length;
-  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
+  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   $('#ctrl').disabled = false;
 }
 async function invia(){
   if(!controllata || controllata !== JSON.stringify(bozza())) { avviso('Hai cambiato qualcosa: premi di nuovo Controlla'); return; }
   $('#invia').disabled = true;
   try{
-    const r = await chiama('webProponi', codice, bozza(), nome);
+    const r = await chiama('proponi', { bozza: bozza(), nome });
     if(!r.ok){ mostraEsito({ err: r.err, cons: [] }); return; }
     avviso('Proposta inviata a Daniele'); vistaNuova();
-  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message || err)}</p>`; $('#invia').disabled = false; }
+  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message)}</p>`; $('#invia').disabled = false; }
 }
 
-avvio();
+if(codice || api) avvio(); else schermataAccesso('');
 </script>
 </body>
 </html>

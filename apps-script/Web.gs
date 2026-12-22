@@ -5,6 +5,8 @@
  */
 
 const PROGETTI = ['Comunicazione', 'Operatività', 'Prodotto', 'Strategia'];
+// possono aggiornare lo stato di qualsiasi task, oltre agli assegnatari
+const SUPERVISORI = ['Daniele Fusetto', 'Andrea Morini'];
 
 function doGet() {
   return HtmlService.createHtmlOutput(
@@ -19,6 +21,7 @@ function doPost(e) {
     const q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const azioni = {
       dati: () => webDati(q.codice),
+      tutto: () => webTutto(q.codice),
       mie: () => webMieTask(q.codice, q.nome),
       stato: () => webStato(q.codice, q.nome, q.riga, q.task, q.campo, q.valore),
       controlla: () => webControlla(q.codice, q.bozza),
@@ -50,6 +53,28 @@ function webDati(codice) {
     progetti: PROGETTI,
     moduli: moduli,
     oggi: iso_(new Date(), D.tz)
+  };
+}
+
+/* tutto in una sola chiamata: dati della pagina + tutte le task, per vista personale e mensile */
+function webTutto(codice) {
+  codiceOk_(codice);
+  const D = dati_(), col = D.col, tz = D.tz;
+  const v = D.t.getDataRange().getValues();
+  const tasks = [];
+  v.forEach((r, i) => {
+    if (i === 0 || String(r[col.task]).trim() === '') return;
+    tasks.push({
+      riga: i + 1, task: String(r[col.task]).trim(), ms: col.msNome >= 0 ? String(r[col.msNome]) : '',
+      chi: String(r[col.chi]), ini: iso_(aData_(r[col.ini]), tz), fine: iso_(aData_(r[col.fine]), tz),
+      s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true
+    });
+  });
+  const moduli = [...new Set(D.tasks.map(r => String(r[col.mod]).trim()).filter(Boolean))].sort();
+  return {
+    team: D.team, supervisori: SUPERVISORI, progetti: PROGETTI, moduli: moduli, oggi: iso_(new Date(), tz),
+    milestones: D.ms.map(m => ({ n: m.n, nome: m.nome, ini: iso_(m.ini, tz), fine: iso_(m.fine, tz) })),
+    tasks: tasks
   };
 }
 
@@ -85,7 +110,9 @@ function webStato(codice, nome, riga, task, campo, valore) {
     const r = D.t.getRange(riga, 1, 1, D.h.length).getValues()[0];
     if (String(r[col.task]).trim() !== String(task).trim()) throw new Error('La task è stata spostata nel foglio: ricarica la pagina.');
     const chi = String(r[col.chi]).split(',').map(s => s.trim().toLowerCase());
-    if (!chi.includes(String(nome).trim().toLowerCase())) throw new Error('Questa task non è assegnata a te.');
+    const io = String(nome).trim().toLowerCase();
+    const sup = SUPERVISORI.map(x => x.toLowerCase()).includes(io);
+    if (!sup && !chi.includes(io)) throw new Error('Questa task non è assegnata a te.');
     D.t.getRange(riga, k + 1).setValue(!!valore);
     return true;
   } finally { lock.releaseLock(); }
