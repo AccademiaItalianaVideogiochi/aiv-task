@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AIV Task</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--dim:#6b6860;--line:#e2dfd8;--aiv:#ffd23f;--rosso:#c0392b;--verde:#2e7d32;--giallo:#fff2cc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#1d1d1f;color:#fff;padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{margin:0;font-size:20px}
+header h1 span{background:var(--aiv);color:#1d1d1f;border-radius:6px;padding:1px 7px;margin-right:6px}
+header .chi{margin-left:auto;font-size:14px;color:#ddd}
+header .chi button{margin-left:8px}
+main{max-width:980px;margin:0 auto;padding:18px 16px 40px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 14px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:var(--dim)}
+button.primary{background:#1d1d1f;color:#fff;border-color:#1d1d1f}
+button[disabled]{opacity:.5;cursor:default}
+.tabs button[aria-pressed=true]{background:var(--aiv);border-color:var(--aiv);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 8px}
+.muted{color:var(--dim);font-size:13px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+input,select,textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+textarea{min-height:60px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;border:1px solid var(--line);border-radius:20px;padding:4px 10px;cursor:pointer}
+.chips input{width:auto}
+.sug{background:var(--giallo)}
+.esito{margin-top:14px;font-size:14px}
+.esito .e{color:var(--rosso)}
+.esito ul{margin:6px 0;padding-left:18px}
+.azioni{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.task:first-of-type{border-top:0}
+.task .t{font-weight:600}
+.task .late{color:var(--rosso);font-weight:600}
+.stati{display:flex;gap:10px;font-size:13px}
+.stati label{margin:0;font-weight:400;display:flex;align-items:center;gap:4px}
+.stati input{width:18px;height:18px}
+.fatto .t{text-decoration:line-through;color:var(--dim)}
+.msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:90vw}
+.err{color:var(--rosso)}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>AIV</span>Task</h1>
+  <div class="chi" id="chi"></div>
+</header>
+<main id="app"><p class="muted">Carico…</p></main>
+<div class="msg" id="msg"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mem = { get(k){ try{ return localStorage.getItem('aivtask-'+k) || ''; }catch(e){ return ''; } },
+              set(k,v){ try{ localStorage.setItem('aivtask-'+k, v); }catch(e){} } };
+const gg = iso => iso ? iso.split('-').reverse().join('/') : '';
+const invito = new URLSearchParams(location.hash.slice(1));
+if(invito.get('s')) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
+if(invito.get('c')) mem.set('codice', invito.get('c'));
+if(location.hash) history.replaceState(null, '', location.pathname + location.search);
+const api = mem.get('api');
+let codice = mem.get('codice'), nome = mem.get('nome'), D = null, vista = 'mie', mostraConcluse = false, task = [], controllata = null;
+
+const AZIONI = { webDati:'dati', webMieTask:'mie', webStato:'stato', webControlla:'controlla', webProponi:'proponi' };
+const CAMPI = { webDati:[], webMieTask:['nome'], webStato:['nome','riga','task','campo','valore'], webControlla:['bozza'], webProponi:['bozza','nome'] };
+async function chiama(fn, codiceArg, ...args){
+  if(!api) throw new Error('Codice non valido: manca il link di invito.');
+  const corpo = { azione: AZIONI[fn], codice: codiceArg };
+  CAMPI[fn].forEach((k, i) => corpo[k] = args[i]);
+  let r;
+  try{
+    r = await fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
+  }catch(e){ throw new Error('Non riesco a raggiungere il foglio. Controlla la connessione e riprova.'); }
+  const j = await r.json().catch(() => ({ ok:false, errore:'Risposta non valida dallo script.' }));
+  if(!j.ok) throw new Error(j.errore);
+  return j.dati;
+}
+function avviso(t){ const m = $('#msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(avviso.t); avviso.t = setTimeout(() => m.style.display = 'none', 4500); }
+
+async function avvio(){
+  try{ D = await chiama('webDati', codice); }
+  catch(e){ return schermataAccesso(String(e.message || e).includes('Codice') ? 'Codice non valido.' : 'Errore: ' + (e.message || e)); }
+  if(!nome || !D.team.includes(nome)) return schermataNome();
+  $('#chi').innerHTML = `${esc(nome)} <button id="cambia">Cambia</button>`;
+  $('#cambia').onclick = () => { nome = ''; mem.set('nome',''); schermataNome(); };
+  render();
+}
+
+function schermataAccesso(errore){
+  $('#app').innerHTML = `<div class="card"><h2>Codice del team</h2><p class="muted">${api ? 'Lo trovi nel messaggio fissato su Discord. Lo chiedo una volta sola.' : 'Apri la pagina dal link di invito fissato su Discord: contiene già tutto.'}</p>
+    <input id="cod" type="password" autocomplete="off" aria-label="Codice del team"><div class="azioni"><button class="primary" id="entra">Entra</button></div>
+    ${errore ? `<p class="err">${esc(errore)}</p>` : ''}</div>`;
+  $('#entra').onclick = () => { codice = $('#cod').value.trim(); mem.set('codice', codice); $('#app').innerHTML = '<p class="muted">Carico…</p>'; avvio(); };
+}
+
+function schermataNome(){
+  $('#chi').textContent = '';
+  $('#app').innerHTML = `<div class="card"><h2>Chi sei?</h2><p class="muted">Scegli il tuo nome: lo ricordo su questo computer.</p>
+    <select id="nome" aria-label="Il tuo nome"><option value="">Scegli…</option>${D.team.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+    <div class="azioni"><button class="primary" id="ok">Continua</button></div></div>`;
+  $('#ok').onclick = () => { const v = $('#nome').value; if(!v) return; nome = v; mem.set('nome', v); avvio(); };
+}
+
+function render(){
+  $('#app').innerHTML = `<div class="tabs"><button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button><button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button></div><div id="vista"></div>`;
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { vista = b.dataset.v; render(); });
+  vista === 'mie' ? vistaMie() : vistaNuova();
+}
+
+/* ---------- le mie task ---------- */
+async function vistaMie(){
+  $('#vista').innerHTML = '<p class="muted">Carico le tue task…</p>';
+  try{ task = await chiama('webMieTask', codice, nome); }
+  catch(e){ $('#vista').innerHTML = `<p class="err">${esc(e.message || e)}</p>`; return; }
+  disegnaMie();
+}
+function disegnaMie(){
+  const oggi = D.oggi, fra7 = new Date(oggi + 'T12:00:00'); fra7.setDate(fra7.getDate() + 7);
+  const lim = fra7.toISOString().slice(0,10);
+  const aperte = task.filter(t => !t.s3).sort((a,b) => (a.fine||'9').localeCompare(b.fine||'9'));
+  const gruppi = [
+    ['Scadute', aperte.filter(t => t.fine && t.fine < oggi)],
+    ['Entro 7 giorni', aperte.filter(t => t.fine && t.fine >= oggi && t.fine <= lim)],
+    ['Più avanti', aperte.filter(t => !t.fine || t.fine > lim)]
+  ];
+  const concluse = task.filter(t => t.s3);
+  const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
+      <div><div class="t">${esc(t.task)}</div>
+      <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${t.chi.split(',').length > 1 ? ' · con ' + esc(t.chi.split(',').map(s=>s.trim()).filter(n=>n!==nome).join(', ')) : ''}</div></div>
+      <div class="stati">${[['s1','Iniziato'],['s2','In progress'],['s3','Concluso']].map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}</div></div>`;
+  $('#vista').innerHTML = gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
+    + (aperte.length ? '' : '<div class="card"><p class="muted">Nessuna task aperta assegnata a te.</p></div>')
+    + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '')
+    + '<p class="muted"><button id="ric">Ricarica</button></p>';
+  $('#tgl') && ($('#tgl').onclick = () => { mostraConcluse = !mostraConcluse; disegnaMie(); });
+  $('#ric').onclick = vistaMie;
+  document.querySelectorAll('.stati input').forEach(c => c.onchange = async () => {
+    const r = +c.closest('.task').dataset.r, t = task.find(x => x.riga === r), k = c.dataset.k, v = c.checked;
+    c.disabled = true;
+    try{ await chiama('webStato', codice, nome, r, t.task, k, v); t[k] = v; avviso('Salvato nel foglio'); if(k === 's3') disegnaMie(); }
+    catch(e){ c.checked = !v; avviso(e.message || String(e)); }
+    c.disabled = false;
+  });
+}
+
+/* ---------- proponi una task ---------- */
+function vistaNuova(){
+  controllata = null;
+  $('#vista').innerHTML = `<div class="card"><h2>Proponi una task</h2>
+    <p class="muted">I campi con * sono obbligatori. Puoi lasciare vuoti milestone, progetto e modulo: li suggerisce lo script. La proposta arriva a Daniele, che la approva.</p>
+    <label for="f-task">Task *</label><input id="f-task" placeholder="Es. Day One 13 Febbraio | Stampa brochure">
+    <label>Assegnatari *</label><div class="chips">${D.team.map(n => `<label><input type="checkbox" name="chi" value="${esc(n)}"${n===nome?' checked':''}>${esc(n)}</label>`).join('')}</div>
+    <div class="grid"><div><label for="f-ini">Inizio *</label><input id="f-ini" type="date" value="${D.oggi}"></div>
+    <div><label for="f-fine">Scadenza *</label><input id="f-fine" type="date"></div></div>
+    <label for="f-ms">Milestone</label><select id="f-ms"><option value="">Suggerisci tu</option>${D.milestones.map(m => `<option value="${esc(m.nome)}">#${m.n} ${esc(m.nome)}${m.fine ? ' · ' + gg(m.fine) : ''}</option>`).join('')}</select>
+    <div class="grid"><div><label for="f-prog">Progetto</label><select id="f-prog"><option value="">Suggerisci tu</option>${D.progetti.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
+    <div><label for="f-mod">Modulo</label><select id="f-mod"><option value="">Suggerisci tu</option>${D.moduli.map(p => `<option>${esc(p)}</option>`).join('')}</select></div></div>
+    <label for="f-note">Note</label><textarea id="f-note"></textarea>
+    <div class="azioni"><button id="ctrl">Controlla</button><button class="primary" id="invia" disabled>Invia la proposta</button></div>
+    <div class="esito" id="esito"></div></div>`;
+  document.querySelectorAll('#vista input,#vista select,#vista textarea').forEach(el => el.addEventListener('input', () => { controllata = null; $('#invia').disabled = true; }));
+  $('#ctrl').onclick = controlla;
+  $('#invia').onclick = invia;
+}
+function bozza(){
+  return { task: $('#f-task').value.trim(), chi: [...document.querySelectorAll('input[name=chi]:checked')].map(c => c.value),
+    ini: $('#f-ini').value, fine: $('#f-fine').value, ms: $('#f-ms').value, prog: $('#f-prog').value, mod: $('#f-mod').value, note: $('#f-note').value.trim() };
+}
+function mostraEsito(e){
+  $('#esito').innerHTML = (e.err.length ? `<div class="e"><b>Da correggere</b><ul>${e.err.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<b>Tutto a posto.</b>')
+    + (e.cons.length ? `<div><b>Consigli dello script</b><ul>${e.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+}
+async function controlla(){
+  const b = bozza(); $('#ctrl').disabled = true; $('#esito').innerHTML = '<span class="muted">Controllo…</span>';
+  try{
+    const e = await chiama('webControlla', codice, b);
+    // i suggerimenti riempiono i campi vuoti, evidenziati in giallo
+    [['f-ms', e.ms], ['f-prog', e.prog], ['f-mod', e.mod]].forEach(([id, v]) => {
+      const el = $('#' + id); if(!el.value && v){ el.value = v; el.classList.add('sug'); }
+    });
+    mostraEsito(e);
+    controllata = e.err.length ? null : JSON.stringify(bozza());
+    $('#invia').disabled = !!e.err.length;
+  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
+  $('#ctrl').disabled = false;
+}
+async function invia(){
+  if(!controllata || controllata !== JSON.stringify(bozza())) { avviso('Hai cambiato qualcosa: premi di nuovo Controlla'); return; }
+  $('#invia').disabled = true;
+  try{
+    const r = await chiama('webProponi', codice, bozza(), nome);
+    if(!r.ok){ mostraEsito({ err: r.err, cons: [] }); return; }
+    avviso('Proposta inviata a Daniele'); vistaNuova();
+  }catch(err){ $('#esito').innerHTML = `<p class="err">${esc(err.message || err)}</p>`; $('#invia').disabled = false; }
+}
+
+avvio();
+</script>
+</body>
+</html>
