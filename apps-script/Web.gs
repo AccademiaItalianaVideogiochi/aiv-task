@@ -7,9 +7,9 @@
 const PROGETTI = ['Comunicazione', 'Operatività', 'Prodotto', 'Strategia'];
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('AIV Task')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput(
+    '<p style="font-family:sans-serif">La pagina AIV Task si apre dal link di invito fissato su Discord.</p>')
+    .setTitle('AIV Task');
 }
 
 /* chiamate dalla pagina su GitHub Pages: corpo JSON {azione, codice, ...} inviato come text/plain */
