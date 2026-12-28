@@ -101,7 +101,7 @@ function webMieTask(codice, nome) {
 /* spunta o toglie Iniziato / In progress / Concluso */
 function webStato(codice, nome, riga, task, campo, valore) {
   codiceOk_(codice);
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const D = dati_(), col = D.col;
@@ -142,7 +142,7 @@ function webControlla(codice, bozza) {
 /* la proposta va nel tab "Nuova task": la approva Daniele con "2. Aggiungi le task pronte" */
 function webProponi(codice, bozza, nome) {
   codiceOk_(codice);
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const D = dati_(), sh = D.ss.getSheetByName(TAB_NUOVE);
