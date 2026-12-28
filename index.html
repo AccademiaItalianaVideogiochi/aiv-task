@@ -111,8 +111,11 @@ const STATI = [['s1','Iniziato','I'],['s2','In progress','P'],['s3','Concluso','
 
 // link di invito: #s=<id deployment>&c=<codice>
 const invito = new URLSearchParams(location.hash.slice(1));
-if(invito.get('s')) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
-if(invito.get('c')) mem.set('codice', invito.get('c'));
+// i segnaposto del README (ID_DEPLOYMENT, CODICE_TEAM) non vanno salvati
+const segnaposto = v => !v || /^(ID_DEPLOYMENT|CODICE_TEAM)$/i.test(v);
+if(!segnaposto(invito.get('s'))) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
+if(!segnaposto(invito.get('c'))) mem.set('codice', invito.get('c'));
+if(/ID_DEPLOYMENT/.test(mem.get('api'))) mem.set('api', '');
 if(location.hash) history.replaceState(null, '', location.pathname + location.search);
 const api = mem.get('api');
 let codice = mem.get('codice'), nome = mem.get('nome');
