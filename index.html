@@ -121,11 +121,15 @@ let meseVisto = null, filtroChi = mem.get('filtro') || '', meseConcluse = false;
 
 async function chiama(azione, extra){
   if(!api) throw new Error('Codice non valido: manca il link di invito.');
-  let r;
-  try{
-    r = await fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ azione, codice }, extra || {})) });
-  }catch(e){ throw new Error('Non riesco a raggiungere il foglio. Controlla la connessione e riprova.'); }
-  const j = await r.json().catch(() => ({ ok:false, errore:'Risposta non valida dallo script.' }));
+  const corpo = JSON.stringify(Object.assign({ azione, codice }, extra || {}));
+  let r, ultimo = null;
+  // un secondo tentativo: a volte lo script di Google risponde male alla prima chiamata dopo una pausa
+  for(let n = 0; n < 2 && !r; n++){
+    try{ r = await fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: corpo }); }
+    catch(e){ ultimo = e; if(n === 0) await new Promise(ok => setTimeout(ok, 1500)); }
+  }
+  if(!r) throw new Error('Non riesco a raggiungere il foglio (' + azione + ': ' + (ultimo && ultimo.message || 'rete') + '). Se succede solo con le spunte, lo script va aggiornato: scrivi a Daniele.');
+  const j = await r.json().catch(() => ({ ok:false, errore:'Risposta non valida dallo script (' + r.status + ').' }));
   if(!j.ok) throw new Error(j.errore);
   return j.dati;
 }
