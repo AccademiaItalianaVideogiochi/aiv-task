@@ -24,6 +24,8 @@ function doPost(e) {
       tutto: () => webTutto(q.codice),
       mie: () => webMieTask(q.codice, q.nome),
       stato: () => webStato(q.codice, q.nome, q.riga, q.task, q.campo, q.valore),
+      assegna: () => webAssegna(q.codice, q.nome, q.riga, q.task, q.chi),
+      elimina: () => webElimina(q.codice, q.nome, q.riga, q.task),
       controlla: () => webControlla(q.codice, q.bozza),
       proponi: () => webProponi(q.codice, q.bozza, q.nome)
     };
@@ -114,6 +116,44 @@ function webStato(codice, nome, riga, task, campo, valore) {
     const sup = SUPERVISORI.map(x => x.toLowerCase()).includes(io);
     if (!sup && !chi.includes(io)) throw new Error('Questa task non è assegnata a te.');
     D.t.getRange(riga, k + 1).setValue(!!valore);
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
+/* solo supervisori: controlla che la riga sia ancora quella della task */
+function rigaSupervisore_(codice, nome, riga, task) {
+  codiceOk_(codice);
+  if (!SUPERVISORI.map(x => x.toLowerCase()).includes(String(nome).trim().toLowerCase()))
+    throw new Error('Solo Daniele Fusetto e Andrea Morini possono spostare o eliminare le task.');
+  const D = dati_();
+  const r = D.t.getRange(riga, 1, 1, D.h.length).getValues()[0];
+  if (String(r[D.col.task]).trim() !== String(task).trim()) throw new Error('La task è stata spostata nel foglio: ricarica la pagina.');
+  return D;
+}
+
+/* cambia gli assegnatari di una task */
+function webAssegna(codice, nome, riga, task, chi) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const D = rigaSupervisore_(codice, nome, riga, task);
+    const team = D.team.map(x => x.toLowerCase());
+    const lista = [...new Set((chi || []).map(x => String(x).trim()).filter(Boolean))];
+    if (!lista.length) throw new Error('Scegli almeno una persona.');
+    const fuori = lista.filter(x => !team.includes(x.toLowerCase()));
+    if (fuori.length) throw new Error('Non sono nel tab Team: ' + fuori.join(', '));
+    D.t.getRange(riga, D.col.chi + 1).setValue(lista.join(', '));
+    return lista.join(', ');
+  } finally { lock.releaseLock(); }
+}
+
+/* elimina la riga della task dal foglio */
+function webElimina(codice, nome, riga, task) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const D = rigaSupervisore_(codice, nome, riga, task);
+    D.t.deleteRow(riga);
     return true;
   } finally { lock.releaseLock(); }
 }

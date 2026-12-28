@@ -88,6 +88,20 @@ textarea{min-height:60px;resize:vertical}
 .bar.aperta-f{margin-right:0}
 .riga.fatta .bar,.riga.fatta .bar::before,.riga.fatta .bar::after{background:#b8b4ab}
 .riga.fatta .nome .t{text-decoration:line-through;color:var(--dim)}
+
+/* menu di gestione (solo supervisori) */
+.gest{border:0;background:none;padding:2px 8px;font-size:18px;line-height:1;color:var(--dim);border-radius:6px}
+.gest:hover{background:var(--we);color:var(--ink)}
+.nome{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;align-items:center}
+.nome .gest{grid-row:1 / span 2;grid-column:2;font-size:16px}
+.menu{position:absolute;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0002;padding:12px;width:290px;max-height:70vh;overflow:auto}
+.menu h3{margin:0 0 2px;font-size:14px}
+.menu .tt{font-size:12px;color:var(--dim);margin-bottom:8px}
+.menu label{display:flex;align-items:center;gap:8px;margin:0;padding:4px 2px;font-weight:400;font-size:14px;cursor:pointer}
+.menu label input{width:16px;height:16px}
+.menu .azioni{margin-top:10px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.menu .del{color:var(--rosso);border-color:#f0c8c3;width:100%}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -111,8 +125,11 @@ const STATI = [['s1','Iniziato','I'],['s2','In progress','P'],['s3','Concluso','
 
 // link di invito: #s=<id deployment>&c=<codice>
 const invito = new URLSearchParams(location.hash.slice(1));
-if(invito.get('s')) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
-if(invito.get('c')) mem.set('codice', invito.get('c'));
+// i segnaposto del README (ID_DEPLOYMENT, CODICE_TEAM) non vanno salvati
+const segnaposto = v => !v || /^(ID_DEPLOYMENT|CODICE_TEAM)$/i.test(v);
+if(!segnaposto(invito.get('s'))) mem.set('api', 'https://script.google.com/macros/s/' + invito.get('s') + '/exec');
+if(!segnaposto(invito.get('c'))) mem.set('codice', invito.get('c'));
+if(/ID_DEPLOYMENT/.test(mem.get('api'))) mem.set('api', '');
 if(location.hash) history.replaceState(null, '', location.pathname + location.search);
 const api = mem.get('api');
 let codice = mem.get('codice'), nome = mem.get('nome');
@@ -179,6 +196,7 @@ function schermataNome(){
 }
 
 function render(){
+  chiudiMenu();
   $('#app').className = vista === 'mese' ? 'largo' : '';
   $('#app').innerHTML = `<div class="tabs">
       <button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button>
@@ -198,6 +216,45 @@ async function cambiaStato(c, t, k){
   finally{ c.disabled = false; }
 }
 
+/* ---------- gestione task: solo Daniele e Andrea ---------- */
+const sonoSup = () => (D.supervisori || []).includes(nome);
+const bottoneGest = t => sonoSup() ? `<button class="gest" data-gest="${t.riga}" aria-label="Sposta o elimina la task" title="Sposta o elimina">⋯</button>` : '';
+function chiudiMenu(){ const m = $('#menu'); if(m) m.remove(); }
+function apriMenu(btn){
+  chiudiMenu();
+  const t = D.tasks.find(x => x.riga === +btn.dataset.gest); if(!t) return;
+  const ora = t.chi.split(',').map(x => x.trim()).filter(Boolean);
+  const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
+  m.innerHTML = `<h3>Assegnatari</h3><div class="tt">${esc(t.task)}</div>
+    ${[...D.team].sort().map(p => `<label><input type="checkbox" value="${esc(p)}"${ora.includes(p) ? ' checked' : ''}>${esc(p)}</label>`).join('')}
+    <div class="azioni"><button class="primary" id="m-salva">Salva assegnatari</button><button id="m-annulla">Annulla</button></div>
+    <hr><button class="del" id="m-elimina">Elimina la task dal foglio</button>`;
+  document.body.append(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (scrollY + r.bottom + 4) + 'px';
+  m.style.left = Math.max(8, Math.min(scrollX + r.right - m.offsetWidth, scrollX + innerWidth - m.offsetWidth - 8)) + 'px';
+  $('#m-annulla').onclick = chiudiMenu;
+  $('#m-salva').onclick = async () => {
+    const chi = [...m.querySelectorAll('input:checked')].map(c => c.value);
+    if(!chi.length){ avviso('Scegli almeno una persona.'); return; }
+    $('#m-salva').disabled = true;
+    try{ t.chi = await chiama('assegna', { nome, riga: t.riga, task: t.task, chi }); salvaCache(); chiudiMenu(); render(); avviso('Assegnatari aggiornati nel foglio'); }
+    catch(e){ $('#m-salva').disabled = false; avviso(e.message); }
+  };
+  $('#m-elimina').onclick = async () => {
+    if(!confirm('Eliminare dal foglio la task "' + t.task + '"? L\'operazione non si annulla dalla pagina.')) return;
+    $('#m-elimina').disabled = true;
+    try{ await chiama('elimina', { nome, riga: t.riga, task: t.task }); chiudiMenu(); sync('Aggiorno…'); D = await chiama('tutto'); salvaCache(); render(); avviso('Task eliminata'); }
+    catch(e){ $('#m-elimina').disabled = false; avviso(e.message); }
+  };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-gest]');
+  if(b){ e.stopPropagation(); $('#menu') && $('#menu').dataset.r === b.dataset.gest ? chiudiMenu() : (apriMenu(b), $('#menu') && ($('#menu').dataset.r = b.dataset.gest)); return; }
+  if($('#menu') && !e.target.closest('#menu')) chiudiMenu();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape') chiudiMenu(); });
+
 /* ---------- le mie task ---------- */
 function vistaMie(){
   const task = mie(), oggi = D.oggi;
@@ -213,7 +270,7 @@ function vistaMie(){
   const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
       <div><div class="t">${esc(t.task)}</div>
       <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${t.chi.split(',').length > 1 ? ' · con ' + esc(t.chi.split(',').map(s=>s.trim()).filter(n=>n!==nome).join(', ')) : ''}</div></div>
-      <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}</div></div>`;
+      <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}${bottoneGest(t)}</div></div>`;
   $('#vista').innerHTML = gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
     + (aperte.length ? '' : '<div class="card"><p class="muted">Nessuna task aperta assegnata a te.</p></div>')
     + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '');
@@ -269,7 +326,7 @@ function vistaMese(){
     const ok = puoModificare(t);
     return `<div class="riga${t.s3 ? ' fatta' : ''}" data-r="${t.riga}">
       <div class="nome" style="grid-column:1" title="${esc(t.task)}${t.ms ? '\n' + esc(t.ms) : ''}\n${gg(t.ini)} → ${gg(t.fine)}">
-        <div class="t">${esc(t.task)}</div><div class="c">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < D.oggi ? 'late' : ''}">${gg(t.fine)}</span></div></div>
+        <div class="t">${esc(t.task)}</div><div class="c">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < D.oggi ? 'late' : ''}">${gg(t.fine)}</span></div>${bottoneGest(t)}</div>
       ${STATI.map(([k,l], i) => `<div class="st" ${stSticky(i)}><input type="checkbox" data-k="${k}" title="${l}" aria-label="${l}"${t[k] ? ' checked' : ''}${ok ? '' : ' disabled'}></div>`).join('')}
       ${celle()}<div class="${cl.join(' ')}" style="grid-column:${C0 + gi - 1} / ${C0 + gf}"></div></div>`;
   }).join('');
