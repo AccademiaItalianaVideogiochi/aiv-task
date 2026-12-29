@@ -26,6 +26,7 @@ function doPost(e) {
       stato: () => webStato(q.codice, q.nome, q.riga, q.task, q.campo, q.valore),
       assegna: () => webAssegna(q.codice, q.nome, q.riga, q.task, q.chi),
       elimina: () => webElimina(q.codice, q.nome, q.riga, q.task),
+      modifica: () => webModifica(q.codice, q.nome, q.riga, q.task, q.campi),
       controlla: () => webControlla(q.codice, q.bozza),
       proponi: () => webProponi(q.codice, q.bozza, q.nome)
     };
@@ -69,7 +70,8 @@ function webTutto(codice) {
     tasks.push({
       riga: i + 1, task: String(r[col.task]).trim(), ms: col.msNome >= 0 ? String(r[col.msNome]) : '',
       chi: String(r[col.chi]), ini: iso_(aData_(r[col.ini]), tz), fine: iso_(aData_(r[col.fine]), tz),
-      s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true
+      s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true,
+      msn: col.msn >= 0 ? String(r[col.msn]).trim() : '', prog: col.prog >= 0 ? String(r[col.prog]).trim() : '', mod: col.mod >= 0 ? String(r[col.mod]).trim() : ''
     });
   });
   const moduli = [...new Set(D.tasks.map(r => String(r[col.mod]).trim()).filter(Boolean))].sort();
@@ -94,7 +96,8 @@ function webMieTask(codice, nome) {
     out.push({
       riga: i + 1, task: String(r[col.task]).trim(), ms: col.msNome >= 0 ? String(r[col.msNome]) : '',
       chi: String(r[col.chi]), ini: iso_(aData_(r[col.ini]), D.tz), fine: iso_(aData_(r[col.fine]), D.tz),
-      s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true
+      s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true,
+      msn: col.msn >= 0 ? String(r[col.msn]).trim() : '', prog: col.prog >= 0 ? String(r[col.prog]).trim() : '', mod: col.mod >= 0 ? String(r[col.mod]).trim() : ''
     });
   });
   return out;
@@ -155,6 +158,34 @@ function webElimina(codice, nome, riga, task) {
     const D = rigaSupervisore_(codice, nome, riga, task);
     D.t.deleteRow(riga);
     return true;
+  } finally { lock.releaseLock(); }
+}
+
+/* modifica nome, date e milestone di una task (solo supervisori) */
+const INIZIO_SPRINT = new Date(2026, 11, 28);   // S01 parte lunedì 28/12/2026, sprint di 2 settimane
+function sprint_(d) {
+  if (d < INIZIO_SPRINT) return 'S00';
+  return 'S' + String(Math.floor((d - INIZIO_SPRINT) / 864e5 / 14) + 1).padStart(2, '0');
+}
+function webModifica(codice, nome, riga, task, campi) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const D = rigaSupervisore_(codice, nome, riga, task), col = D.col, c = campi || {};
+    const titolo = String(c.task || '').trim();
+    if (!titolo) throw new Error('Il nome della task non può essere vuoto.');
+    const data = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) throw new Error('Data non valida: ' + s); return new Date(+m[1], +m[2] - 1, +m[3]); };
+    const ini = data(c.ini), fine = data(c.fine);
+    if (fine < ini) throw new Error('La scadenza viene prima dell\'inizio.');
+    const msn = String(c.msn || '').trim();
+    if (msn && !D.ms.some(m => String(m.n) === msn)) throw new Error('Milestone #' + msn + ' non trovata nel tab Milestones.');
+    D.t.getRange(riga, col.task + 1).setValue(titolo);
+    D.t.getRange(riga, col.ini + 1).setValue(ini);
+    D.t.getRange(riga, col.fine + 1).setValue(fine);
+    if (col.msn >= 0) D.t.getRange(riga, col.msn + 1).setValue(msn);
+    if (col.sprint >= 0) D.t.getRange(riga, col.sprint + 1).setValue(sprint_(ini));
+    const ms = D.ms.find(m => String(m.n) === msn);
+    return { task: titolo, ini: iso_(ini, D.tz), fine: iso_(fine, D.tz), msn: msn, ms: ms ? ms.nome : '' };
   } finally { lock.releaseLock(); }
 }
 

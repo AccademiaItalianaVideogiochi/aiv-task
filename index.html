@@ -119,6 +119,22 @@ textarea{min-height:60px;resize:vertical}
 .sett span i{display:block;width:18px;background:var(--aiv);border-radius:3px 3px 0 0;min-height:2px}
 .leg{font-size:13px;color:var(--dim);margin:0 0 12px}
 @media(max-width:640px){.pers{grid-template-columns:1fr}.num{text-align:left}.sett{margin-left:0}}
+.menu .campo{display:block;font-size:12px;color:var(--dim);margin:6px 0 0;padding:0;cursor:default}
+.menu .campo input,.menu .campo select{display:block;width:100%;min-height:34px;box-sizing:border-box;margin-top:2px;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.menu .due{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu{width:320px}
+.filtri{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.filtri select{width:auto;flex:0 1 auto;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px;max-width:100%}
+.msc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:10px}
+.msc .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;cursor:pointer}
+.msc .top b{font-size:15px}
+.msc .meta{font-size:13px;color:var(--dim)}
+.msc .meta .late{font-weight:600}
+.msc .av{grid-column:1 / -1;height:10px;border-radius:5px;background:var(--we);overflow:hidden;display:flex}
+.msc .av i{display:block;height:100%}
+.msc .av .c{background:var(--ink)}.msc .av .h{background:var(--aiv)}
+.msc.ritardo{border-color:var(--rosso);box-shadow:inset 4px 0 0 var(--rosso)}
+.msc .lista{margin-top:10px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -138,7 +154,7 @@ const mem = { get(k){ try{ return localStorage.getItem('aivtask-'+k) || ''; }cat
 const gg = iso => iso ? iso.split('-').reverse().join('/') : '';
 const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const GS = ['D','L','M','M','G','V','S'];
-const STATI = [['s1','Iniziato','I'],['s2','In progress','P'],['s3','Concluso','C']];
+const STATI = [['s1','Iniziato','I'],['s2','50%','50'],['s3','Concluso','C']];
 
 // link di invito: #s=<id deployment>&c=<codice>
 const invito = new URLSearchParams(location.hash.slice(1));
@@ -152,6 +168,7 @@ const api = mem.get('api');
 let codice = mem.get('codice'), nome = mem.get('nome');
 let D = null, vista = mem.get('vista') || 'mie', mostraConcluse = false, controllata = null;
 let meseVisto = null, filtroChi = mem.get('filtro') || '', meseConcluse = false;
+let filtroMs = mem.get('filtroMs') || '', filtroMod = mem.get('filtroMod') || '', msAperta = null, msPassate = false;
 
 async function chiama(azione, extra){
   if(!api) throw new Error('Codice non valido: manca il link di invito.');
@@ -214,16 +231,16 @@ function schermataNome(){
 
 function render(){
   chiudiMenu();
-  if(vista === 'team' && !sonoSup()) vista = 'mie';
+  if((vista === 'team' || vista === 'milestone') && !sonoSup()) vista = 'mie';
   $('#app').className = vista === 'mese' ? 'largo' : '';
   $('#app').innerHTML = `<div class="tabs">
       <button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button>
-      <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>${sonoSup() ? `<button data-v="team" aria-pressed="${vista==='team'}">Team</button>` : ''}
+      <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>${sonoSup() ? `<button data-v="team" aria-pressed="${vista==='team'}">Team</button><button data-v="milestone" aria-pressed="${vista==='milestone'}">Milestone</button>` : ''}
       <button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button>
       <span class="sync" id="sync"></span><button id="ric">Ricarica</button></div><div id="vista"></div>`;
   document.querySelectorAll('.tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; mem.set('vista', vista); render(); });
   $('#ric').onclick = async () => { sync('Aggiorno…'); try{ D = await chiama('tutto'); salvaCache(); render(); avviso('Dati aggiornati'); }catch(e){ sync(''); avviso(e.message); } };
-  ({ mie: vistaMie, mese: vistaMese, team: vistaTeam, nuova: vistaNuova })[vista]();
+  ({ mie: vistaMie, mese: vistaMese, team: vistaTeam, milestone: vistaMilestone, nuova: vistaNuova })[vista]();
 }
 
 /* spunta di uno stato: aggiorna subito la pagina, poi il foglio */
@@ -236,16 +253,21 @@ async function cambiaStato(c, t, k){
 
 /* ---------- gestione task: solo Daniele e Andrea ---------- */
 const sonoSup = () => (D.supervisori || []).includes(nome);
-const bottoneGest = t => sonoSup() ? `<button class="gest" data-gest="${t.riga}" aria-label="Sposta o elimina la task" title="Sposta o elimina">⋯</button>` : '';
+const bottoneGest = t => sonoSup() ? `<button class="gest" data-gest="${t.riga}" aria-label="Modifica, sposta o elimina la task" title="Modifica, sposta o elimina">⋯</button>` : '';
 function chiudiMenu(){ const m = $('#menu'); if(m) m.remove(); }
 function apriMenu(btn){
   chiudiMenu();
   const t = D.tasks.find(x => x.riga === +btn.dataset.gest); if(!t) return;
   const ora = t.chi.split(',').map(x => x.trim()).filter(Boolean);
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu';
-  m.innerHTML = `<h3>Assegnatari</h3><div class="tt">${esc(t.task)}</div>
-    ${[...D.team].sort().map(p => `<label><input type="checkbox" value="${esc(p)}"${ora.includes(p) ? ' checked' : ''}>${esc(p)}</label>`).join('')}
-    <div class="azioni"><button class="primary" id="m-salva">Salva assegnatari</button><button id="m-annulla">Annulla</button></div>
+  const msOpz = [...D.milestones].sort((a, b) => a.n - b.n).map(x => `<option value="${x.n}"${String(x.n) === String(t.msn) ? ' selected' : ''}>#${x.n} ${esc(x.nome)}</option>`).join('');
+  m.innerHTML = `<h3>Modifica task</h3>
+    <label class="campo">Nome<input id="m-nome" value="${esc(t.task)}"></label>
+    <div class="due"><label class="campo">Inizio<input type="date" id="m-ini" value="${t.ini}"></label><label class="campo">Scadenza<input type="date" id="m-fine" value="${t.fine}"></label></div>
+    <label class="campo">Milestone<select id="m-ms"><option value="">Nessuna</option>${msOpz}</select></label>
+    <h3 style="margin-top:12px">Assegnatari</h3>
+    ${[...D.team].sort().map(p => `<label><input type="checkbox" class="m-chi" value="${esc(p)}"${ora.includes(p) ? ' checked' : ''}>${esc(p)}</label>`).join('')}
+    <div class="azioni"><button class="primary" id="m-salva">Salva</button><button id="m-annulla">Annulla</button></div>
     <hr><button class="del" id="m-elimina">Elimina la task dal foglio</button>`;
   document.body.append(m);
   const r = btn.getBoundingClientRect();
@@ -253,11 +275,20 @@ function apriMenu(btn){
   m.style.left = Math.max(8, Math.min(scrollX + r.right - m.offsetWidth, scrollX + innerWidth - m.offsetWidth - 8)) + 'px';
   $('#m-annulla').onclick = chiudiMenu;
   $('#m-salva').onclick = async () => {
-    const chi = [...m.querySelectorAll('input:checked')].map(c => c.value);
+    const chi = [...m.querySelectorAll('.m-chi:checked')].map(c => c.value);
+    const campi = { task: $('#m-nome').value.trim(), ini: $('#m-ini').value, fine: $('#m-fine').value, msn: $('#m-ms').value };
     if(!chi.length){ avviso('Scegli almeno una persona.'); return; }
+    if(!campi.task || !campi.ini || !campi.fine){ avviso('Servono nome, inizio e scadenza.'); return; }
+    if(campi.fine < campi.ini){ avviso('La scadenza viene prima dell\'inizio.'); return; }
+    const cambiaChi = chi.slice().sort().join('|') !== ora.slice().sort().join('|');
+    const cambiaCampi = campi.task !== t.task || campi.ini !== t.ini || campi.fine !== t.fine || campi.msn !== String(t.msn || '');
+    if(!cambiaChi && !cambiaCampi){ chiudiMenu(); return; }
     $('#m-salva').disabled = true;
-    try{ t.chi = await chiama('assegna', { nome, riga: t.riga, task: t.task, chi }); salvaCache(); chiudiMenu(); render(); avviso('Assegnatari aggiornati nel foglio'); }
-    catch(e){ $('#m-salva').disabled = false; avviso(e.message); }
+    try{
+      if(cambiaChi) t.chi = await chiama('assegna', { nome, riga: t.riga, task: t.task, chi });
+      if(cambiaCampi){ const x = await chiama('modifica', { nome, riga: t.riga, task: t.task, campi }); Object.assign(t, { task: x.task, ini: x.ini, fine: x.fine, msn: x.msn, ms: x.ms }); }
+      salvaCache(); chiudiMenu(); render(); avviso('Task aggiornata nel foglio');
+    }catch(e){ $('#m-salva').disabled = false; avviso(e.message); }
   };
   $('#m-elimina').onclick = async () => {
     if(!confirm('Eliminare dal foglio la task "' + t.task + '"? L\'operazione non si annulla dalla pagina.')) return;
@@ -275,7 +306,15 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape') chiudiMenu();
 
 /* ---------- le mie task ---------- */
 function vistaMie(){
-  const task = mie(), oggi = D.oggi;
+  const tutte = mie(), oggi = D.oggi;
+  const msL = [...new Set(tutte.map(t => t.ms).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+  const modL = [...new Set(tutte.map(t => t.mod).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+  if(filtroMs && !msL.includes(filtroMs)) filtroMs = '';
+  if(filtroMod && !modL.includes(filtroMod)) filtroMod = '';
+  const task = tutte.filter(t => (!filtroMs || t.ms === filtroMs) && (!filtroMod || t.mod === filtroMod));
+  const filtri = `<div class="filtri"><select id="f-ms2" aria-label="Filtra per milestone"><option value="">Tutte le milestone</option>${msL.map(x => `<option${x === filtroMs ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <select id="f-mod2" aria-label="Filtra per modulo"><option value="">Tutti i moduli</option>${modL.map(x => `<option${x === filtroMod ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    ${filtroMs || filtroMod ? `<button id="f-via">Togli i filtri</button><span class="muted">${task.length} di ${tutte.length}</span>` : ''}</div>`;
   const fra7 = new Date(oggi + 'T12:00:00'); fra7.setDate(fra7.getDate() + 7);
   const lim = fra7.toISOString().slice(0,10);
   const aperte = task.filter(t => !t.s3).sort((a,b) => (a.fine||'9').localeCompare(b.fine||'9'));
@@ -289,10 +328,13 @@ function vistaMie(){
       <div><div class="t">${esc(t.task)}</div>
       <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${t.chi.split(',').length > 1 ? ' · con ' + esc(t.chi.split(',').map(s=>s.trim()).filter(n=>n!==nome).join(', ')) : ''}</div></div>
       <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}${bottoneGest(t)}</div></div>`;
-  $('#vista').innerHTML = gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
-    + (aperte.length ? '' : '<div class="card"><p class="muted">Nessuna task aperta assegnata a te.</p></div>')
+  $('#vista').innerHTML = filtri + gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
+    + (aperte.length ? '' : `<div class="card"><p class="muted">${filtroMs || filtroMod ? 'Nessuna task aperta con questi filtri.' : 'Nessuna task aperta assegnata a te.'}</p></div>`)
     + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '');
   $('#tgl') && ($('#tgl').onclick = () => { mostraConcluse = !mostraConcluse; vistaMie(); });
+  $('#f-ms2').onchange = e => { filtroMs = e.target.value; mem.set('filtroMs', filtroMs); vistaMie(); };
+  $('#f-mod2').onchange = e => { filtroMod = e.target.value; mem.set('filtroMod', filtroMod); vistaMie(); };
+  $('#f-via') && ($('#f-via').onclick = () => { filtroMs = filtroMod = ''; mem.set('filtroMs', ''); mem.set('filtroMod', ''); vistaMie(); });
   document.querySelectorAll('.stati input').forEach(c => c.onchange = async () => {
     const t = D.tasks.find(x => x.riga === +c.closest('.task').dataset.r);
     if(await cambiaStato(c, t, c.dataset.k) && c.dataset.k === 's3') vistaMie();
@@ -336,13 +378,46 @@ function vistaTeam(){
       <div class="num"><b>${p.aperte}</b> aperte · peso <b>${f1(p.peso)}</b></div>
       <div class="det"><span>${p.tot} nel mese</span>
         ${p.scad ? `<span class="late">${p.scad} scadut${p.scad === 1 ? 'a' : 'e'}</span>` : ''}
-        <span>Da iniziare ${p.s0} · Iniziate ${p.s1} · In progress ${p.s2} · Concluse ${p.s3}</span>
+        <span>Da iniziare ${p.s0} · Iniziate ${p.s1} · 50% ${p.s2} · Concluse ${p.s3}</span>
         <span class="sett" aria-label="Peso per settimana">${p.w.map((x, i) => `<span title="${sett[i].lab} ${MESI[m].toLowerCase()}: peso ${f1(x)}"><i style="height:${Math.round(x / maxW * 26)}px"></i>${sett[i].lab}</span>`).join('')}</span></div>
     </div>`).join('')}</div>`;
   const sposta = d => { const x = new Date(a, m + d, 1); meseVisto = { a: x.getFullYear(), m: x.getMonth() }; vistaTeam(); };
   $('#prec').onclick = () => sposta(-1);
   $('#succ').onclick = () => sposta(1);
   $('#oggi').onclick = () => { meseVisto = null; vistaTeam(); };
+}
+
+/* ---------- vista milestone: avanzamento di ogni milestone (solo supervisori) ---------- */
+function vistaMilestone(){
+  const oggi = D.oggi;
+  const giorni = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  const righe = D.milestones.map(m => {
+    const l = D.tasks.filter(t => String(t.msn) === String(m.n) || (!t.msn && t.ms && t.ms === m.nome));
+    const tot = l.length, c = l.filter(t => t.s3).length, h = l.filter(t => !t.s3 && t.s2).length;
+    const scad = l.filter(t => !t.s3 && t.fine && t.fine < oggi).length, aperte = tot - c;
+    const av = tot ? (c + h * 0.5) / tot : 0;
+    const passata = m.fine && m.fine < oggi;
+    const ritardo = aperte > 0 && (scad > 0 || passata);
+    return { m, l, tot, c, h, scad, aperte, av, passata, ritardo, mancano: m.fine ? giorni(oggi, m.fine) : null };
+  }).filter(x => x.tot);
+  const visibili = righe.filter(x => msPassate || !x.passata || x.aperte)
+    .sort((x, y) => (x.m.fine || '9').localeCompare(y.m.fine || '9') || x.m.n - y.m.n);
+  const nasc = righe.length - visibili.length;
+  const quando = x => x.mancano === null ? 'senza data' : x.mancano < 0 ? `scaduta il ${gg(x.m.fine)}` : x.mancano === 0 ? 'scade oggi' : `scade il ${gg(x.m.fine)} · fra ${x.mancano} giorni`;
+  const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
+      <div><div class="t">${esc(t.task)}</div><div class="muted">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span> · ${t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare'}</div></div>
+      <div class="stati">${bottoneGest(t)}</div></div>`;
+  $('#vista').innerHTML = `<p class="leg">Una scheda per milestone, in ordine di scadenza. La barra mostra le task concluse (scuro) e quelle al 50% (giallo, contano metà). In rosso le milestone con task scadute o con la deadline passata e task ancora aperte. Clicca una milestone per vederne le task.</p>
+    ${visibili.map(x => `<div class="msc${x.ritardo ? ' ritardo' : ''}" data-ms="${x.m.n}">
+      <div class="top" role="button" tabindex="0" aria-expanded="${msAperta === x.m.n}"><b>#${x.m.n} ${esc(x.m.nome)}</b><span><b>${Math.round(x.av * 100)}%</b></span>
+        <div class="av" title="${x.c} concluse, ${x.h} al 50%"><i class="c" style="width:${x.tot ? x.c / x.tot * 100 : 0}%"></i><i class="h" style="width:${x.tot ? x.h * 0.5 / x.tot * 100 : 0}%"></i></div>
+        <div class="meta">${x.tot} task · ${x.c} concluse · ${x.aperte} aperte${x.scad ? ` · <span class="late">${x.scad} scadut${x.scad === 1 ? 'a' : 'e'}</span>` : ''} · ${quando(x)}</div></div>
+      ${msAperta === x.m.n ? `<div class="lista">${x.l.slice().sort((a, b) => (a.s3 - b.s3) || (a.fine || '9').localeCompare(b.fine || '9')).map(riga).join('')}</div>` : ''}
+    </div>`).join('') || '<div class="card"><p class="muted">Nessuna milestone con task.</p></div>'}
+    ${nasc || msPassate ? `<button id="ms-pass">${msPassate ? 'Nascondi le milestone passate e chiuse' : `Mostra le milestone passate e chiuse (${nasc})`}</button>` : ''}`;
+  document.querySelectorAll('.msc .top').forEach(el => { const apri = () => { const n = +el.parentElement.dataset.ms; msAperta = msAperta === n ? null : n; vistaMilestone(); };
+    el.onclick = apri; el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); apri(); } }; });
+  $('#ms-pass') && ($('#ms-pass').onclick = () => { msPassate = !msPassate; vistaMilestone(); });
 }
 
 /* ---------- vista mensile ---------- */
@@ -401,7 +476,7 @@ function vistaMese(){
       <button id="oggi">Oggi</button>
       <select id="filtro" aria-label="Filtra per persona"><option value="">Tutto il team</option>${persone.map(p => `<option${p===filtroChi?' selected':''}>${esc(p)}</option>`).join('')}</select>
       <label class="ck"><input type="checkbox" id="mc"${meseConcluse ? ' checked' : ''}>Mostra le concluse</label>
-      <span class="muted">I = Iniziato · P = In progress · C = Concluso</span></div>
+      <span class="muted">I = Iniziato · 50 = a metà · C = Concluso</span></div>
     <div class="mese" style="--cols:${cols};--nome:280px">${testa}${righeMs}${righe || `<div class="riga"><div class="nome" style="grid-column:1"><span class="muted">Nessuna task in questo mese.</span></div></div>`}</div>`;
 
   const sposta = d => { const x = new Date(a, m + d, 1); meseVisto = { a: x.getFullYear(), m: x.getMonth() }; vistaMese(); };
