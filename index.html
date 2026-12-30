@@ -192,6 +192,7 @@ dialog.scheda::backdrop{background:#0006}
 .prop .chips input{width:auto}
 .prop .cons{white-space:pre-wrap;font-size:13px;color:var(--dim);margin-top:8px}
 .prop .azioni{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.msc .lista .task.sua{box-shadow:inset 3px 0 0 var(--aiv);padding-left:8px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -228,6 +229,7 @@ let codice = mem.get('codice'), nome = mem.get('nome');
 let D = null, vista = mem.get('vista') || 'mie', mostraConcluse = false, controllata = null;
 let meseVisto = null, filtroChi = mem.get('filtro') || '', meseConcluse = false;
 let mostraFili = mem.get('fili') !== '0', larghNome = +(mem.get('nomeW') || 280);
+let msPersona = mem.get('msPersona') || '';
 let filtroMs = mem.get('filtroMs') || '', filtroMod = mem.get('filtroMod') || '', msAperta = null, msPassate = false;
 
 async function chiama(azione, extra){
@@ -616,24 +618,31 @@ function vistaMilestone(){
     const ritardo = aperte > 0 && (scad > 0 || passata);
     return { m, l, tot, c, h, scad, aperte, av, passata, ritardo, mancano: m.fine ? giorni(oggi, m.fine) : null };
   }).filter(x => x.tot);
-  const visibili = righe.filter(x => msPassate || !x.passata || x.aperte)
+  // filtro per persona: solo le milestone in cui ha almeno una task
+  const suaTask = t => t.chi.split(',').map(z => z.trim()).includes(msPersona);
+  if(msPersona && !D.team.includes(msPersona) && !D.tasks.some(suaTask)) msPersona = '';
+  righe.forEach(x => { x.sue = msPersona ? x.l.filter(suaTask) : []; });
+  const visibili = righe.filter(x => !msPersona || x.sue.length).filter(x => msPassate || !x.passata || x.aperte)
     .sort((x, y) => (x.m.fine || '9').localeCompare(y.m.fine || '9') || x.m.n - y.m.n);
   const nasc = righe.length - visibili.length;
   const quando = x => x.mancano === null ? 'senza data' : x.mancano < 0 ? `scaduta il ${gg(x.m.fine)}` : x.mancano === 0 ? 'scade oggi' : `scade il ${gg(x.m.fine)} · fra ${x.mancano} giorni`;
-  const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
+  const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}${msPersona && suaTask(t) ? ' sua' : ''}" data-r="${t.riga}">
       <div><div class="t">${esc(t.task)}${contaConn(t)}</div><div class="muted">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span> · ${t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare'}</div></div>
       <div class="stati">${bottoneGest(t)}</div>${fraseConn(t)}</div>`;
-  $('#vista').innerHTML = `<p class="leg">Una scheda per milestone, in ordine di scadenza. La barra mostra le task concluse (scuro) e quelle al 50% (giallo, contano metà). In rosso le milestone con task scadute o con la deadline passata e task ancora aperte. Clicca una milestone per vederne le task.</p>
+  const persone = [...new Set(D.tasks.flatMap(t => t.chi.split(',').map(z => z.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+  $('#vista').innerHTML = `<div class="filtri"><select id="ms-chi" aria-label="Filtra le milestone per persona"><option value="">Tutti</option>${persone.map(p => `<option${p === msPersona ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>${msPersona ? `<span class="muted">Le milestone in cui ${esc(msPersona)} ha task</span>` : ''}</div>
+    <p class="leg">Una scheda per milestone, in ordine di scadenza. La barra mostra le task concluse (scuro) e quelle al 50% (giallo, contano metà). In rosso le milestone con task scadute o con la deadline passata e task ancora aperte. Clicca una milestone per vederne le task.</p>
     ${visibili.map(x => `<div class="msc${x.ritardo ? ' ritardo' : ''}" data-ms="${x.m.n}">
       <div class="top" role="button" tabindex="0" aria-expanded="${msAperta === x.m.n}"><b>#${x.m.n} ${esc(x.m.nome)}</b><span><b>${Math.round(x.av * 100)}%</b></span>
         <div class="av" title="${x.c} concluse, ${x.h} al 50%"><i class="c" style="width:${x.tot ? x.c / x.tot * 100 : 0}%"></i><i class="h" style="width:${x.tot ? x.h * 0.5 / x.tot * 100 : 0}%"></i></div>
-        <div class="meta">${x.tot} task · ${x.c} concluse · ${x.aperte} aperte${x.scad ? ` · <span class="late">${x.scad} scadut${x.scad === 1 ? 'a' : 'e'}</span>` : ''} · ${quando(x)}</div></div>
+        <div class="meta">${x.tot} task · ${x.c} concluse · ${x.aperte} aperte${x.scad ? ` · <span class="late">${x.scad} scadut${x.scad === 1 ? 'a' : 'e'}</span>` : ''} · ${quando(x)}${msPersona ? ` · <b>${x.sue.length} di ${esc(msPersona)}</b>${x.sue.filter(t => !t.s3).length ? `, ${x.sue.filter(t => !t.s3).length} apert${x.sue.filter(t => !t.s3).length === 1 ? 'a' : 'e'}` : ''}` : ''}</div></div>
       ${msAperta === x.m.n ? `<div class="lista">${x.l.slice().sort((a, b) => (a.s3 - b.s3) || (a.fine || '9').localeCompare(b.fine || '9')).map(riga).join('')}</div>` : ''}
     </div>`).join('') || '<div class="card"><p class="muted">Nessuna milestone con task.</p></div>'}
     ${nasc || msPassate ? `<button id="ms-pass">${msPassate ? 'Nascondi le milestone passate e chiuse' : `Mostra le milestone passate e chiuse (${nasc})`}</button>` : ''}`;
   document.querySelectorAll('.msc .top').forEach(el => { const apri = () => { const n = +el.parentElement.dataset.ms; msAperta = msAperta === n ? null : n; vistaMilestone(); };
     el.onclick = apri; el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); apri(); } }; });
   $('#ms-pass') && ($('#ms-pass').onclick = () => { msPassate = !msPassate; vistaMilestone(); });
+  $('#ms-chi').onchange = e => { msPersona = e.target.value; mem.set('msPersona', msPersona); vistaMilestone(); };
 }
 
 /* ---------- vista mensile ---------- */
