@@ -27,6 +27,8 @@ function doPost(e) {
       assegna: () => webAssegna(q.codice, q.nome, q.riga, q.task, q.chi),
       elimina: () => webElimina(q.codice, q.nome, q.riga, q.task),
       modifica: () => webModifica(q.codice, q.nome, q.riga, q.task, q.campi),
+      connetti: () => webConnetti(q.codice, q.nome, q.da, q.a, q.motivo),
+      scollega: () => webScollega(q.codice, q.nome, q.da, q.a, q.motivo),
       controlla: () => webControlla(q.codice, q.bozza),
       proponi: () => webProponi(q.codice, q.bozza, q.nome)
     };
@@ -68,7 +70,7 @@ function webTutto(codice) {
   v.forEach((r, i) => {
     if (i === 0 || String(r[col.task]).trim() === '') return;
     tasks.push({
-      riga: i + 1, task: String(r[col.task]).trim(), ms: col.msNome >= 0 ? String(r[col.msNome]) : '',
+      riga: i + 1, id: col.n >= 0 ? String(r[col.n]).trim() : '', task: String(r[col.task]).trim(), ms: col.msNome >= 0 ? String(r[col.msNome]) : '',
       chi: String(r[col.chi]), ini: iso_(aData_(r[col.ini]), tz), fine: iso_(aData_(r[col.fine]), tz),
       s1: r[col.s1] === true, s2: r[col.s2] === true, s3: r[col.s3] === true,
       msn: col.msn >= 0 ? String(r[col.msn]).trim() : '', prog: col.prog >= 0 ? String(r[col.prog]).trim() : '', mod: col.mod >= 0 ? String(r[col.mod]).trim() : ''
@@ -78,7 +80,7 @@ function webTutto(codice) {
   return {
     team: D.team, supervisori: SUPERVISORI, progetti: PROGETTI, moduli: moduli, oggi: iso_(new Date(), tz),
     milestones: D.ms.map(m => ({ n: m.n, nome: m.nome, ini: iso_(m.ini, tz), fine: iso_(m.fine, tz) })),
-    tasks: tasks
+    tasks: tasks, connessioni: leggiConn_(D.ss)
   };
 }
 
@@ -186,6 +188,62 @@ function webModifica(codice, nome, riga, task, campi) {
     if (col.sprint >= 0) D.t.getRange(riga, col.sprint + 1).setValue(sprint_(ini));
     const ms = D.ms.find(m => String(m.n) === msn);
     return { task: titolo, ini: iso_(ini, D.tz), fine: iso_(fine, D.tz), msn: msn, ms: ms ? ms.nome : '' };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- connessioni fra task (solo supervisori) ----------
+   Tab "Connessioni": una riga per coppia di task e motivo. La coppia si salva
+   sempre con il numero più basso per primo, così A-B e B-A sono lo stesso filo. */
+const TAB_CONN = 'Connessioni';
+function foglioConn_(ss) {
+  let sh = ss.getSheetByName(TAB_CONN);
+  if (!sh) {
+    sh = ss.insertSheet(TAB_CONN);
+    sh.getRange(1, 1, 1, 5).setValues([['Task #', 'Task #', 'Motivo', 'Creata da', 'Data']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function leggiConn_(ss) {
+  const sh = ss.getSheetByName(TAB_CONN); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .filter(r => String(r[0]).trim() && String(r[1]).trim() && String(r[2]).trim())
+    .map(r => ({ da: String(r[0]).trim(), a: String(r[1]).trim(), motivo: String(r[2]).trim() }));
+}
+function coppia_(da, a) { const x = [String(da).trim(), String(a).trim()]; return Number(x[0]) <= Number(x[1]) ? x : [x[1], x[0]]; }
+function supervisore_(codice, nome) {
+  codiceOk_(codice);
+  if (!SUPERVISORI.map(x => x.toLowerCase()).includes(String(nome).trim().toLowerCase()))
+    throw new Error('Solo Daniele Fusetto e Andrea Morini possono collegare le task.');
+}
+function webConnetti(codice, nome, da, a, motivo) {
+  supervisore_(codice, nome);
+  const m = String(motivo || '').trim().slice(0, 60);
+  if (!m) throw new Error('Scrivi il motivo del collegamento.');
+  const [x, y] = coppia_(da, a);
+  if (!x || !y || x === y) throw new Error('Scegli due task diverse.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const D = dati_(), ids = new Set(D.tasks.map(r => String(r[D.col.n]).trim()));
+    if (!ids.has(x) || !ids.has(y)) throw new Error('Una delle due task non è più nel foglio: ricarica la pagina.');
+    const sh = foglioConn_(D.ss);
+    if (!leggiConn_(D.ss).some(c => c.da === x && c.a === y && c.motivo.toLowerCase() === m.toLowerCase()))
+      sh.appendRow([x, y, m, String(nome).trim(), new Date()]);
+    return leggiConn_(D.ss);
+  } finally { lock.releaseLock(); }
+}
+function webScollega(codice, nome, da, a, motivo) {
+  supervisore_(codice, nome);
+  const [x, y] = coppia_(da, a), m = String(motivo || '').trim().toLowerCase();
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(TAB_CONN);
+    if (sh && sh.getLastRow() > 1) {
+      const v = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+      for (let i = v.length - 1; i >= 0; i--)
+        if (String(v[i][0]).trim() === x && String(v[i][1]).trim() === y && (!m || String(v[i][2]).trim().toLowerCase() === m)) sh.deleteRow(i + 2);
+    }
+    return leggiConn_(ss);
   } finally { lock.releaseLock(); }
 }
 
