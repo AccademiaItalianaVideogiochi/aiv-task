@@ -181,6 +181,17 @@ dialog.scheda::backdrop{background:#0006}
 .sub button{border:0;background:none;padding:2px 6px;font-size:13px;color:var(--dim)}
 .sub button:hover{color:var(--ink)}
 .subadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
+
+/* proposte da rivedere (solo supervisori) */
+.prop{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.prop .testa2{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;justify-content:space-between}
+.prop .st2{font-size:12px;font-weight:600;border-radius:5px;padding:1px 7px}
+.prop .st2.ok{background:#d9ead3}.prop .st2.no{background:#f4cccc}.prop .st2.nd{background:var(--we)}
+.prop .chips{display:flex;flex-wrap:wrap;gap:4px 12px}
+.prop .chips label{display:flex;gap:5px;align-items:center;font-weight:400;margin:0}
+.prop .chips input{width:auto}
+.prop .cons{white-space:pre-wrap;font-size:13px;color:var(--dim);margin-top:8px}
+.prop .azioni{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -280,18 +291,18 @@ function schermataNome(){
 
 function render(){
   chiudiMenu();
-  if((vista === 'team' || vista === 'milestone') && !sonoSup()) vista = 'mie';
+  if(['team', 'milestone', 'proposte'].includes(vista) && !sonoSup()) vista = 'mie';
   $('#app').className = vista === 'mese' ? 'largo' : '';
   $('#app').innerHTML = `<div class="tabs">
       <button data-v="mie" aria-pressed="${vista==='mie'}">Le mie task</button>
-      <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>${sonoSup() ? `<button data-v="team" aria-pressed="${vista==='team'}">Team</button><button data-v="milestone" aria-pressed="${vista==='milestone'}">Milestone</button>` : ''}
+      <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>${sonoSup() ? `<button data-v="team" aria-pressed="${vista==='team'}">Team</button><button data-v="milestone" aria-pressed="${vista==='milestone'}">Milestone</button><button data-v="proposte" aria-pressed="${vista==='proposte'}">Proposte${proposte ? ` <span class="muted">${proposte.length}</span>` : ''}</button>` : ''}
       <button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button>
       <span class="sync" id="sync"></span><button id="ric">Ricarica</button></div><div id="vista"></div>`;
   document.querySelectorAll('.tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; mem.set('vista', vista); if(query) cerca(''); else render(); });
   $('#ric').onclick = async () => { sync('Aggiorno…'); try{ D = await chiama('tutto'); salvaCache(); render(); avviso('Dati aggiornati'); }catch(e){ sync(''); avviso(e.message); } };
   $('#cercaBox').hidden = false;
   if(query){ document.querySelectorAll('.tabs button[data-v]').forEach(b => b.setAttribute('aria-pressed', 'false')); $('#app').className = ''; vistaCerca(); return; }
-  ({ mie: vistaMie, mese: vistaMese, team: vistaTeam, milestone: vistaMilestone, nuova: vistaNuova })[vista]();
+  ({ mie: vistaMie, mese: vistaMese, team: vistaTeam, milestone: vistaMilestone, proposte: vistaProposte, nuova: vistaNuova })[vista]();
 }
 
 /* spunta di uno stato: aggiorna subito la pagina, poi il foglio */
@@ -709,6 +720,54 @@ function vistaMese(){
     const fine = () => { removeEventListener('pointermove', muovi); removeEventListener('pointerup', fine); mem.set('nomeW', String(larghNome)); };
     addEventListener('pointermove', muovi); addEventListener('pointerup', fine);
   };
+}
+
+/* ---------- proposte del tab "Nuova task": revisione durante lo Scrum (solo supervisori) ---------- */
+let proposte = null;
+async function vistaProposte(ricarica){
+  if(!proposte || ricarica){
+    $('#vista').innerHTML = '<div class="card"><p class="muted">Carico le proposte…</p></div>';
+    try{ proposte = await chiama('proposte', { nome }); }catch(e){ $('#vista').innerHTML = `<div class="card"><p class="muted">${esc(e.message)}</p></div>`; return; }
+    const b = document.querySelector('.tabs button[data-v=proposte]'); if(b) b.innerHTML = `Proposte <span class="muted">${proposte.length}</span>`;
+  }
+  if(vista !== 'proposte' || query) return;
+  const msOpz = sel => `<option value="">Suggerisci tu</option>${D.milestones.map(m => `<option value="${esc(m.nome)}"${m.nome === sel ? ' selected' : ''}>#${m.n} ${esc(m.nome)}${m.fine ? ' · ' + gg(m.fine) : ''}</option>`).join('')}`;
+  const opz = (l, sel) => `<option value="">Suggerisci tu</option>${[...new Set([...l, sel].filter(Boolean))].map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
+  const team = [...new Set([...D.team])].sort();
+  const card = (x, i) => `<div class="prop" data-i="${i}">
+    <div class="testa2"><b>${esc(x.task)}</b><span class="st2 ${x.stato === 'Pronta' ? 'ok' : x.stato === 'Da correggere' ? 'no' : 'nd'}">${esc(x.stato || 'Da controllare')}</span></div>
+    <label>Task</label><input data-f="task" value="${esc(x.task)}">
+    <label>Assegnatari</label><div class="chips">${[...new Set([...team, ...x.chi])].map(n => `<label><input type="checkbox" data-chi value="${esc(n)}"${x.chi.includes(n) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>
+    <div class="grid"><div><label>Inizio</label><input type="date" data-f="ini" value="${x.ini}"></div><div><label>Scadenza</label><input type="date" data-f="fine" value="${x.fine}"></div></div>
+    <label>Milestone</label><select data-f="ms">${msOpz(x.ms)}</select>
+    <div class="grid"><div><label>Progetto</label><select data-f="prog">${opz(D.progetti, x.prog)}</select></div><div><label>Modulo</label><select data-f="mod">${opz(D.moduli, x.mod)}</select></div></div>
+    <label>Note</label><textarea data-f="note" rows="2">${esc(x.note)}</textarea>
+    ${x.consigli ? `<div class="cons">${esc(x.consigli)}</div>` : ''}
+    <div class="azioni"><button data-p="salva">Salva e controlla</button><button class="primary" data-p="approva">Approva</button></div></div>`;
+  $('#vista').innerHTML = `<div class="barra"><h2>Proposte da rivedere <span class="muted">${proposte.length}</span></h2><button id="p-ric">Ricarica le proposte</button></div>
+    <p class="leg">Le righe del tab Nuova task. Modifica quello che serve, poi <b>Approva</b>: la task passa in fondo a Task 2027 con il numero successivo. <b>Salva e controlla</b> riscrive la riga nel tab con i suggerimenti dello script, senza approvarla.</p>
+    ${proposte.map(card).join('') || '<div class="card"><p class="muted">Nessuna proposta in attesa.</p></div>'}`;
+  $('#p-ric').onclick = () => vistaProposte(true);
+  document.querySelectorAll('.prop').forEach(el => {
+    const x = proposte[+el.dataset.i];
+    const bozza = () => { const v = f => el.querySelector(`[data-f="${f}"]`).value; return { task: v('task').trim(), chi: [...el.querySelectorAll('[data-chi]:checked')].map(c => c.value), ini: v('ini'), fine: v('fine'), ms: v('ms'), prog: v('prog'), mod: v('mod'), note: v('note').trim() }; };
+    el.querySelectorAll('[data-p]').forEach(btn => btn.onclick = async () => {
+      const b = bozza(); if(!b.task){ avviso('Il nome della task non può essere vuoto.'); return; }
+      el.querySelectorAll('button').forEach(z => z.disabled = true);
+      try{
+        if(btn.dataset.p === 'salva'){
+          const r = await chiama('salvaProposta', { nome, riga: x.riga, task: x.task, bozza: b });
+          Object.assign(x, b, { ms: r.ms, prog: r.prog, mod: r.mod, stato: r.stato, consigli: r.err.map(e => '✖ ' + e).concat(r.cons.map(c => '• ' + c)).join('\n') });
+          avviso(r.err.length ? 'Da correggere: ' + r.err.join(', ') : 'Salvata: è pronta per l\'approvazione'); vistaProposte();
+        } else {
+          const r = await chiama('approva', { nome, riga: x.riga, task: x.task, bozza: b });
+          if(!r.ok){ Object.assign(x, b, { stato: 'Da correggere', consigli: r.err.map(e => '✖ ' + e).concat((r.cons || []).map(c => '• ' + c)).join('\n') }); avviso('Da correggere: ' + r.err.join(', ')); vistaProposte(); return; }
+          avviso(`Approvata: è la task #${r.n}`);
+          D = await chiama('tutto'); salvaCache(); await vistaProposte(true);
+        }
+      }catch(e){ avviso(e.message); el.querySelectorAll('button').forEach(z => z.disabled = false); }
+    });
+  });
 }
 
 /* ---------- proponi una task ---------- */
