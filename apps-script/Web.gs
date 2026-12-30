@@ -30,6 +30,9 @@ function doPost(e) {
       connetti: () => webConnetti(q.codice, q.nome, q.da, q.a, q.motivo),
       scollega: () => webScollega(q.codice, q.nome, q.da, q.a, q.motivo),
       todo: () => webTodoLeggi(q.codice, q.nome),
+      proposte: () => webProposte(q.codice, q.nome),
+      salvaProposta: () => webSalvaProposta(q.codice, q.nome, q.riga, q.task, q.bozza),
+      approva: () => webApprova(q.codice, q.nome, q.riga, q.task, q.bozza),
       todoSalva: () => webTodoSalva(q.codice, q.nome, q.id, q.lista),
       controlla: () => webControlla(q.codice, q.bozza),
       proponi: () => webProponi(q.codice, q.bozza, q.nome)
@@ -166,11 +169,7 @@ function webElimina(codice, nome, riga, task) {
 }
 
 /* modifica nome, date e milestone di una task (solo supervisori) */
-const INIZIO_SPRINT = new Date(2026, 11, 28);   // S01 parte lunedì 28/12/2026, sprint di 2 settimane
-function sprint_(d) {
-  if (d < INIZIO_SPRINT) return 'S00';
-  return 'S' + String(Math.floor((d - INIZIO_SPRINT) / 864e5 / 14) + 1).padStart(2, '0');
-}
+// lo sprint si calcola con sprint_() di AIV_Task.gs (S01 dal 28/12/2026)
 function webModifica(codice, nome, riga, task, campi) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -279,6 +278,73 @@ function webTodoSalva(codice, nome, id, lista) {
     p.setProperty(pre + tid, v);
   }
   return pulita;
+}
+
+/* ---------- proposte del tab "Nuova task" (solo supervisori) ---------- */
+function webProposte(codice, nome) {
+  supervisore_(codice, nome);
+  const D = dati_(), sh = D.ss.getSheetByName(TAB_NUOVE), last = sh.getLastRow();
+  if (last < 2) return [];
+  const out = [];
+  sh.getRange(2, 1, last - 1, NCOL).getValues().forEach((r, i) => {
+    const t = String(r[N.task - 1]).trim(); if (!t) return;
+    out.push({ riga: i + 2, task: t, chi: String(r[N.chi - 1]).split(',').map(x => x.trim()).filter(Boolean),
+      ini: iso_(aData_(r[N.ini - 1]), D.tz), fine: iso_(aData_(r[N.fine - 1]), D.tz),
+      ms: String(r[N.ms - 1]).trim(), prog: String(r[N.prog - 1]).trim(), mod: String(r[N.mod - 1]).trim(),
+      note: String(r[N.note - 1]).trim(), stato: String(r[N.stato - 1]).trim(), consigli: String(r[N.consigli - 1]).trim() });
+  });
+  return out;
+}
+// controlla che la riga del tab "Nuova task" sia ancora quella della proposta
+function rigaProposta_(D, riga, task) {
+  const sh = D.ss.getSheetByName(TAB_NUOVE);
+  if (!(riga >= 2) || String(sh.getRange(riga, N.task).getValue()).trim() !== String(task).trim())
+    throw new Error('La proposta è cambiata nel foglio: ricarica le proposte.');
+  return sh;
+}
+function webSalvaProposta(codice, nome, riga, task, bozza) {
+  supervisore_(codice, nome);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const D = dati_(), sh = rigaProposta_(D, riga, task);
+    const r = rigaDaBozza_(bozza), b = [];
+    const esito = valuta_(r, b, D);
+    sh.getRange(riga, 1, 1, NCOL).setValues([r]).setBackgrounds([b]);
+    return { err: esito.err, cons: esito.cons, stato: r[N.stato - 1], ms: r[N.ms - 1], prog: r[N.prog - 1], mod: r[N.mod - 1] };
+  } finally { lock.releaseLock(); }
+}
+// approva: la proposta passa in fondo a "Task 2027" con il numero successivo, come "2. Aggiungi le task pronte"
+function webApprova(codice, nome, riga, task, bozza) {
+  supervisore_(codice, nome);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const D = dati_(), sh = rigaProposta_(D, riga, task);
+    const r = rigaDaBozza_(bozza), b = [];
+    const esito = valuta_(r, b, D);
+    if (esito.err.length) { sh.getRange(riga, 1, 1, NCOL).setValues([r]).setBackgrounds([b]); return { ok: false, err: esito.err, cons: esito.cons }; }
+    const ms = D.ms.find(m => m.nome === String(r[N.ms - 1]).trim());
+    const n = D.tasks.reduce((mx, x) => Math.max(mx, Number(x[D.col.n]) || 0), 0) + 1;
+    const ini = aData_(r[N.ini - 1]), fine = aData_(r[N.fine - 1]);
+    const nuova = new Array(D.h.length).fill('');
+    nuova[D.col.n] = n;
+    nuova[D.col.task] = String(r[N.task - 1]).trim();
+    nuova[D.col.prog] = r[N.prog - 1];
+    nuova[D.col.mod] = r[N.mod - 1];
+    nuova[D.col.msn] = ms ? ms.n : '';
+    nuova[D.col.chi] = String(r[N.chi - 1]).split(',').map(x => x.trim()).filter(Boolean).join(', ');
+    nuova[D.col.ini] = ini;
+    nuova[D.col.fine] = fine;
+    nuova[D.col.sprint] = sprint_(ini);
+    nuova[D.col.rif] = ['Approvata da ' + String(nome).trim() + ' (app) il ' + fmt_(new Date(), D.tz), String(r[N.note - 1]).trim()].filter(Boolean).join(' · ');
+    [D.col.s1, D.col.s2, D.col.s3].forEach(k => { if (k >= 0) nuova[k] = false; });
+    const primo = D.ultima + 2, mc = D.col.msNome;   // la colonna Milestone è una formula: non si scrive
+    if (mc > 0) D.t.getRange(primo, 1, 1, mc).setValues([nuova.slice(0, mc)]);
+    if (mc >= 0 && mc < D.h.length - 1) D.t.getRange(primo, mc + 2, 1, D.h.length - mc - 1).setValues([nuova.slice(mc + 1)]);
+    if (mc < 0) D.t.getRange(primo, 1, 1, D.h.length).setValues([nuova]);
+    D.t.getRange(primo, D.col.ini + 1, 1, 2).setNumberFormat('dd/mm/yyyy');
+    sh.getRange(riga, 1, 1, NCOL).clearContent().setBackground(null);
+    return { ok: true, n: n, cons: esito.cons };
+  } finally { lock.releaseLock(); }
 }
 
 function rigaDaBozza_(b) {
