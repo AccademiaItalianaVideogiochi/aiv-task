@@ -135,12 +135,36 @@ textarea{min-height:60px;resize:vertical}
 .msc .av .c{background:var(--ink)}.msc .av .h{background:var(--aiv)}
 .msc.ritardo{border-color:var(--rosso);box-shadow:inset 4px 0 0 var(--rosso)}
 .msc .lista{margin-top:10px}
+
+/* ricerca nella header */
+header .cerca{flex:1 1 260px;max-width:520px;position:relative}
+header .cerca input{background:#2c2c2f;border:1px solid #3b3b3f;color:#fff;border-radius:20px;padding:7px 34px 7px 14px;font-size:14px}
+header .cerca input::placeholder{color:#a5a39d}
+header .cerca button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:#ccc;padding:2px 8px;font-size:16px}
+/* connessioni fra task (solo supervisori) */
+.conn{display:none;grid-column:1 / -1;font-size:12.5px;color:var(--dim);padding-top:2px}
+.task:hover .conn,.task.aperta .conn{display:block}
+.conn a{color:var(--ink);font-weight:600;text-decoration:none;border-bottom:1px dotted var(--dim)}
+.conn a:hover{border-bottom-color:var(--ink)}
+.lab{display:inline-block;font-size:11px;font-weight:600;color:#fff;background:var(--c);border-radius:4px;padding:0 5px;margin-left:3px}
+.ncon{display:inline-block;font-size:11px;color:var(--dim);margin-left:6px}
+.mese{position:relative}
+.fili{position:absolute;left:0;top:0;pointer-events:none;z-index:1;overflow:visible}
+.fili path{fill:none;stroke-width:2;pointer-events:stroke;opacity:.85}
+.fili path:hover{stroke-width:3.5;opacity:1}
+.fili text{font:600 10.5px system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.menu .conl{font-size:13px;margin:4px 0}
+.menu .conl div{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:3px 0;border-top:1px solid var(--line)}
+.menu .conl button{border:0;padding:0 6px;color:var(--rosso);background:none}
+.menu .conadd{display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px}
+.riga.trovata .nome{box-shadow:inset 4px 0 0 var(--aiv)}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
   <h1><span>AIV</span>Task</h1>
+  <div class="cerca" id="cercaBox" hidden><input id="cerca" type="text" placeholder="Cerca fra tutte le task: nome, #numero, milestone, persona…" aria-label="Cerca fra tutte le task" autocomplete="off"><button id="cercaVia" aria-label="Svuota la ricerca" hidden>✕</button></div>
   <div class="chi" id="chi"></div>
 </header>
 <main id="app"><p class="muted">Carico…</p></main>
@@ -238,8 +262,10 @@ function render(){
       <button data-v="mese" aria-pressed="${vista==='mese'}">Vista mensile</button>${sonoSup() ? `<button data-v="team" aria-pressed="${vista==='team'}">Team</button><button data-v="milestone" aria-pressed="${vista==='milestone'}">Milestone</button>` : ''}
       <button data-v="nuova" aria-pressed="${vista==='nuova'}">Proponi una task</button>
       <span class="sync" id="sync"></span><button id="ric">Ricarica</button></div><div id="vista"></div>`;
-  document.querySelectorAll('.tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; mem.set('vista', vista); render(); });
+  document.querySelectorAll('.tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; mem.set('vista', vista); if(query) cerca(''); else render(); });
   $('#ric').onclick = async () => { sync('Aggiorno…'); try{ D = await chiama('tutto'); salvaCache(); render(); avviso('Dati aggiornati'); }catch(e){ sync(''); avviso(e.message); } };
+  $('#cercaBox').hidden = false;
+  if(query){ document.querySelectorAll('.tabs button[data-v]').forEach(b => b.setAttribute('aria-pressed', 'false')); $('#app').className = ''; vistaCerca(); return; }
   ({ mie: vistaMie, mese: vistaMese, team: vistaTeam, milestone: vistaMilestone, nuova: vistaNuova })[vista]();
 }
 
@@ -255,6 +281,11 @@ async function cambiaStato(c, t, k){
 const sonoSup = () => (D.supervisori || []).includes(nome);
 const bottoneGest = t => sonoSup() ? `<button class="gest" data-gest="${t.riga}" aria-label="Modifica, sposta o elimina la task" title="Modifica, sposta o elimina">⋯</button>` : '';
 function chiudiMenu(){ const m = $('#menu'); if(m) m.remove(); }
+function listaConn(t){
+  const l = colleganti(t);
+  return l.length ? l.map(x => x.motivi.map(mo => `<div><span>#${esc(x.id)} ${esc(x.altro.task)} ${etichette([mo])}</span><button data-scol='${esc(JSON.stringify([x.id, mo]))}' aria-label="Togli il collegamento" title="Togli">✕</button></div>`).join('')).join('')
+    : '<p class="muted" style="margin:2px 0">Nessun collegamento.</p>';
+}
 function apriMenu(btn){
   chiudiMenu();
   const t = D.tasks.find(x => x.riga === +btn.dataset.gest); if(!t) return;
@@ -268,6 +299,12 @@ function apriMenu(btn){
     <h3 style="margin-top:12px">Assegnatari</h3>
     ${[...D.team].sort().map(p => `<label><input type="checkbox" class="m-chi" value="${esc(p)}"${ora.includes(p) ? ' checked' : ''}>${esc(p)}</label>`).join('')}
     <div class="azioni"><button class="primary" id="m-salva">Salva</button><button id="m-annulla">Annulla</button></div>
+    ${t.id ? `<h3 style="margin-top:14px">Connessioni</h3><div class="conl" id="m-conl">${listaConn(t)}</div>
+    <div class="conadd"><input id="m-con-t" list="m-con-tl" placeholder="Collega a: cerca #numero o nome" aria-label="Task da collegare">
+      <datalist id="m-con-tl">${D.tasks.filter(x => x.id && x.id !== t.id).map(x => `<option value="#${esc(x.id)} ${esc(x.task)}">`).join('')}</datalist>
+      <input id="m-con-m" list="m-con-ml" placeholder="Motivo (es. dipende da, stessa campagna)" aria-label="Motivo del collegamento" maxlength="60">
+      <datalist id="m-con-ml">${[...new Set((D.connessioni || []).map(c => c.motivo))].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <button id="m-con-ok">Collega</button></div>` : ''}
     <hr><button class="del" id="m-elimina">Elimina la task dal foglio</button>`;
   document.body.append(m);
   const r = btn.getBoundingClientRect();
@@ -290,6 +327,24 @@ function apriMenu(btn){
       salvaCache(); chiudiMenu(); render(); avviso('Task aggiornata nel foglio');
     }catch(e){ $('#m-salva').disabled = false; avviso(e.message); }
   };
+  if($('#m-con-ok')){
+    $('#m-con-ok').onclick = async () => {
+      const v = $('#m-con-t').value.trim(), id = (v.match(/^#?(\d+)/) || [])[1], mot = $('#m-con-m').value.trim();
+      if(!id || !taskDaId(id)){ avviso('Scegli la task da collegare dall\'elenco.'); return; }
+      if(id === String(t.id)){ avviso('Scegli una task diversa.'); return; }
+      if(!mot){ avviso('Scrivi il motivo del collegamento.'); return; }
+      $('#m-con-ok').disabled = true;
+      try{ D.connessioni = await chiama('connetti', { nome, da: t.id, a: id, motivo: mot }); salvaCache(); $('#m-conl').innerHTML = listaConn(t); $('#m-con-t').value = ''; $('#m-con-m').value = ''; disegnaFili(); avviso('Task collegate'); }
+      catch(e){ avviso(e.message); } finally{ $('#m-con-ok').disabled = false; }
+    };
+    $('#m-conl').onclick = async e => {
+      const b = e.target.closest('[data-scol]'); if(!b) return; e.stopPropagation();
+      const [a, mot] = JSON.parse(b.dataset.scol); b.disabled = true;
+      try{ D.connessioni = await chiama('scollega', { nome, da: t.id, a, motivo: mot }); salvaCache(); $('#m-conl').innerHTML = listaConn(t); disegnaFili(); avviso('Collegamento tolto'); }
+      catch(err){ b.disabled = false; avviso(err.message); }
+    };
+  }
+  m.querySelectorAll('input').forEach(i => i.addEventListener('click', e => e.stopPropagation()));
   $('#m-elimina').onclick = async () => {
     if(!confirm('Eliminare dal foglio la task "' + t.task + '"? L\'operazione non si annulla dalla pagina.')) return;
     $('#m-elimina').disabled = true;
@@ -303,6 +358,79 @@ document.addEventListener('click', e => {
   if($('#menu') && !e.target.closest('#menu')) chiudiMenu();
 });
 document.addEventListener('keydown', e => { if(e.key === 'Escape') chiudiMenu(); });
+
+/* ---------- connessioni fra task (solo supervisori) ---------- */
+const COLORI = ['#d9480f','#1c7ed6','#2b8a3e','#9c36b5','#e67700','#0c8599','#c2255c','#5f3dc4'];
+function coloreDi(motivo){ let h = 0; for(const ch of String(motivo).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COLORI[h % COLORI.length]; }
+// un filo per coppia di task, con tutti i motivi
+function fili(){
+  const m = new Map();
+  for(const c of (D.connessioni || [])){ const k = c.da + '|' + c.a; if(!m.has(k)) m.set(k, { da: c.da, a: c.a, motivi: [] }); m.get(k).motivi.push(c.motivo); }
+  return [...m.values()];
+}
+const taskDaId = id => D.tasks.find(t => String(t.id) === String(id));
+function colleganti(t){ return fili().filter(f => f.da === String(t.id) || f.a === String(t.id)).map(f => ({ altro: taskDaId(f.da === String(t.id) ? f.a : f.da), id: f.da === String(t.id) ? f.a : f.da, motivi: f.motivi })).filter(x => x.altro); }
+const etichette = motivi => motivi.map(x => `<span class="lab" style="--c:${coloreDi(x)}">${esc(x)}</span>`).join('');
+function fraseConn(t){
+  if(!sonoSup() || !t.id) return '';
+  const l = colleganti(t); if(!l.length) return '';
+  return `<div class="conn">Collegata a ${l.map(x => `<a href="#" data-vai="${esc(x.id)}">#${esc(x.id)} ${esc(x.altro.task)}</a>${etichette(x.motivi)}`).join(' · ')}</div>`;
+}
+const contaConn = t => { if(!sonoSup() || !t.id) return ''; const n = colleganti(t).length; return n ? `<span class="ncon" title="Task collegate">⛓ ${n}</span>` : ''; };
+// nella vista mensile: fili colorati fra la fine di una barra e l'inizio dell'altra
+function disegnaFili(){
+  const box = $('.mese'); if(!box || !sonoSup()) return;
+  box.querySelector('.fili') && box.querySelector('.fili').remove();
+  const rb = box.getBoundingClientRect(), sx = box.scrollLeft, sy = box.scrollTop;
+  const barra = id => { const t = taskDaId(id); if(!t) return null; const el = box.querySelector(`.riga[data-r="${t.riga}"] .bar`); if(!el) return null;
+    const r = el.getBoundingClientRect(); return { t, x1: r.left - rb.left + sx - 9, x2: r.right - rb.left + sx + 9, y: r.top - rb.top + sy + r.height / 2 }; };
+  let svg = '';
+  for(const f of fili()){
+    const p = barra(f.da), q = barra(f.a); if(!p || !q) continue;
+    const [A, B] = (p.t.fine || p.t.ini) <= (q.t.fine || q.t.ini) ? [p, q] : [q, p];   // dalla task che finisce prima
+    const x1 = A.x2, y1 = A.y, x2 = B.x1, y2 = B.y, dx = Math.max(40, Math.abs(x2 - x1) / 2), col = coloreDi(f.motivi[0]);
+    const tit = `#${esc(A.t.id)} ${esc(A.t.task)} ↔ #${esc(B.t.id)} ${esc(B.t.task)}: ${esc(f.motivi.join(', '))}`;
+    svg += `<path d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}" stroke="${col}"><title>${tit}</title></path>`;
+    svg += `<text x="${(x1 + x2) / 2 + 4}" y="${(y1 + y2) / 2 - 4}" fill="${col}">${esc(f.motivi.join(' · '))}</text>`;
+  }
+  if(!svg) return;
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('class', 'fili');
+  el.setAttribute('width', box.scrollWidth); el.setAttribute('height', box.scrollHeight); el.innerHTML = svg; box.append(el);
+}
+addEventListener('resize', () => { if(vista === 'mese' && !query) disegnaFili(); });
+// clic su una task in elenco: apre o chiude la frase delle connessioni
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-vai]');
+  if(v){ e.preventDefault(); cerca('#' + v.dataset.vai); return; }
+  const t = e.target.closest('.task'); if(t && !e.target.closest('input,button,a,label,select')) t.classList.toggle('aperta');
+});
+
+/* ---------- ricerca su tutte le task ---------- */
+let query = '';
+function cerca(q){ query = q; const i = $('#cerca'); if(i && i.value !== q) i.value = q; $('#cercaVia').hidden = !q; chiudiMenu(); render(); }
+function trova(q){
+  const parole = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return D.tasks.filter(t => {
+    const testo = [t.task, t.ms, t.chi, t.mod, t.prog, t.msn ? 'milestone ' + t.msn : ''].join(' ').toLowerCase();
+    return parole.every(w => /^#\d+$/.test(w) ? String(t.id) === w.slice(1) : testo.includes(w) || ('#' + t.id) === w);
+  }).sort((a, b) => (a.s3 - b.s3) || (a.fine || '9').localeCompare(b.fine || '9'));
+}
+function vistaCerca(){
+  const l = trova(query), oggi = D.oggi;
+  const stato = t => t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare';
+  const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
+      <div><div class="t">${t.id ? `<span class="muted">#${esc(t.id)}</span> ` : ''}${esc(t.task)}${contaConn(t)}</div>
+      <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${esc(t.chi || 'senza assegnatario')} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${puoModificare(t) ? '' : ' · ' + stato(t)}</div></div>
+      <div class="stati">${puoModificare(t) ? STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('') : ''}${bottoneGest(t)}</div>${fraseConn(t)}</div>`;
+  $('#vista').innerHTML = `<div class="card"><h2>Risultati per “${esc(query)}” <span class="muted">${l.length}</span></h2>${l.map(riga).join('') || '<p class="muted">Nessuna task trovata.</p>'}</div>`;
+  document.querySelectorAll('#vista .stati input').forEach(c => c.onchange = async () => {
+    const t = D.tasks.find(x => x.riga === +c.closest('.task').dataset.r); if(await cambiaStato(c, t, c.dataset.k)) vistaCerca();
+  });
+}
+
+$('#cerca').addEventListener('input', e => cerca(e.target.value.trim()));
+$('#cerca').addEventListener('keydown', e => { if(e.key === 'Escape') cerca(''); });
+$('#cercaVia').onclick = () => { cerca(''); $('#cerca').focus(); };
 
 /* ---------- le mie task ---------- */
 function vistaMie(){
@@ -325,9 +453,9 @@ function vistaMie(){
   ];
   const concluse = task.filter(t => t.s3);
   const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
-      <div><div class="t">${esc(t.task)}</div>
+      <div><div class="t">${esc(t.task)}${contaConn(t)}</div>
       <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span>${t.chi.split(',').length > 1 ? ' · con ' + esc(t.chi.split(',').map(s=>s.trim()).filter(n=>n!==nome).join(', ')) : ''}</div></div>
-      <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}${bottoneGest(t)}</div></div>`;
+      <div class="stati">${STATI.map(([k,l]) => `<label><input type="checkbox" data-k="${k}"${t[k] ? ' checked' : ''}>${l}</label>`).join('')}${bottoneGest(t)}</div>${fraseConn(t)}</div>`;
   $('#vista').innerHTML = filtri + gruppi.filter(g => g[1].length).map(([tit,l]) => `<div class="card"><h2>${tit} <span class="muted">${l.length}</span></h2>${l.map(riga).join('')}</div>`).join('')
     + (aperte.length ? '' : `<div class="card"><p class="muted">${filtroMs || filtroMod ? 'Nessuna task aperta con questi filtri.' : 'Nessuna task aperta assegnata a te.'}</p></div>`)
     + (concluse.length ? `<div class="card"><button id="tgl">${mostraConcluse ? 'Nascondi' : 'Mostra'} le concluse (${concluse.length})</button>${mostraConcluse ? concluse.map(riga).join('') : ''}</div>` : '');
@@ -405,8 +533,8 @@ function vistaMilestone(){
   const nasc = righe.length - visibili.length;
   const quando = x => x.mancano === null ? 'senza data' : x.mancano < 0 ? `scaduta il ${gg(x.m.fine)}` : x.mancano === 0 ? 'scade oggi' : `scade il ${gg(x.m.fine)} · fra ${x.mancano} giorni`;
   const riga = t => `<div class="task${t.s3 ? ' fatto' : ''}" data-r="${t.riga}">
-      <div><div class="t">${esc(t.task)}</div><div class="muted">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span> · ${t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare'}</div></div>
-      <div class="stati">${bottoneGest(t)}</div></div>`;
+      <div><div class="t">${esc(t.task)}${contaConn(t)}</div><div class="muted">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < oggi ? 'late' : ''}">${gg(t.fine)}</span> · ${t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare'}</div></div>
+      <div class="stati">${bottoneGest(t)}</div>${fraseConn(t)}</div>`;
   $('#vista').innerHTML = `<p class="leg">Una scheda per milestone, in ordine di scadenza. La barra mostra le task concluse (scuro) e quelle al 50% (giallo, contano metà). In rosso le milestone con task scadute o con la deadline passata e task ancora aperte. Clicca una milestone per vederne le task.</p>
     ${visibili.map(x => `<div class="msc${x.ritardo ? ' ritardo' : ''}" data-ms="${x.m.n}">
       <div class="top" role="button" tabindex="0" aria-expanded="${msAperta === x.m.n}"><b>#${x.m.n} ${esc(x.m.nome)}</b><span><b>${Math.round(x.av * 100)}%</b></span>
@@ -483,6 +611,7 @@ function vistaMese(){
   $('#prec').onclick = () => sposta(-1);
   $('#succ').onclick = () => sposta(1);
   $('#oggi').onclick = () => { meseVisto = null; vistaMese(); };
+  requestAnimationFrame(disegnaFili);
   $('#filtro').onchange = e => { filtroChi = e.target.value; mem.set('filtro', filtroChi); vistaMese(); };
   $('#mc').onchange = e => { meseConcluse = e.target.checked; vistaMese(); };
   document.querySelectorAll('.mese .st input').forEach(c => c.onchange = async () => {
