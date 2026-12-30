@@ -407,7 +407,8 @@ document.addEventListener('click', e => {
 
 /* ---------- ricerca su tutte le task ---------- */
 let query = '';
-function cerca(q){ query = q; const i = $('#cerca'); if(i && i.value !== q) i.value = q; $('#cercaVia').hidden = !q; chiudiMenu(); render(); }
+// query tiene il testo pulito per la ricerca; la casella resta com'è scritta, spazi compresi
+function cerca(q, daTastiera){ query = String(q).trim(); const i = $('#cerca'); if(i && !daTastiera) i.value = q; $('#cercaVia').hidden = !i.value; chiudiMenu(); render(); }
 function trova(q){
   const parole = q.toLowerCase().split(/\s+/).filter(Boolean);
   return D.tasks.filter(t => {
@@ -428,7 +429,7 @@ function vistaCerca(){
   });
 }
 
-$('#cerca').addEventListener('input', e => cerca(e.target.value.trim()));
+$('#cerca').addEventListener('input', e => cerca(e.target.value, true));
 $('#cerca').addEventListener('keydown', e => { if(e.key === 'Escape') cerca(''); });
 $('#cercaVia').onclick = () => { cerca(''); $('#cerca').focus(); };
 
