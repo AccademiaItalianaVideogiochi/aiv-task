@@ -29,6 +29,8 @@ function doPost(e) {
       modifica: () => webModifica(q.codice, q.nome, q.riga, q.task, q.campi),
       connetti: () => webConnetti(q.codice, q.nome, q.da, q.a, q.motivo),
       scollega: () => webScollega(q.codice, q.nome, q.da, q.a, q.motivo),
+      todo: () => webTodoLeggi(q.codice, q.nome),
+      todoSalva: () => webTodoSalva(q.codice, q.nome, q.id, q.lista),
       controlla: () => webControlla(q.codice, q.bozza),
       proponi: () => webProponi(q.codice, q.bozza, q.nome)
     };
@@ -245,6 +247,38 @@ function webScollega(codice, nome, da, a, motivo) {
     }
     return leggiConn_(ss);
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- to-do personali ----------
+   Fuori dal foglio: stanno nelle proprietà dello script, una voce per persona e task
+   ("todo|nome|numero task"). Il team non le vede nel foglio e la pagina mostra a
+   ciascuno solo le proprie. */
+const PREF_TODO = 'todo|';
+function personaTodo_(codice, nome) {
+  codiceOk_(codice);
+  const n = String(nome || '').trim();
+  if (!dati_().team.some(x => x.toLowerCase() === n.toLowerCase())) throw new Error('Nome non presente nel tab Team.');
+  return PREF_TODO + n.toLowerCase() + '|';
+}
+function webTodoLeggi(codice, nome) {
+  const pre = personaTodo_(codice, nome), tutte = PropertiesService.getScriptProperties().getProperties(), out = {};
+  Object.keys(tutte).forEach(k => { if (k.indexOf(pre) === 0) { try { out[k.slice(pre.length)] = JSON.parse(tutte[k]); } catch (e) {} } });
+  return out;
+}
+function webTodoSalva(codice, nome, id, lista) {
+  const pre = personaTodo_(codice, nome), tid = String(id || '').trim();
+  if (!/^\d+$/.test(tid)) throw new Error('Task non valida.');
+  const pulita = (Array.isArray(lista) ? lista : []).slice(0, 60)
+    .map(x => ({ id: String(x.id || '').slice(0, 20), t: String(x.t || '').trim().slice(0, 300), f: x.f === true }))
+    .filter(x => x.t);
+  const p = PropertiesService.getScriptProperties();
+  if (!pulita.length) p.deleteProperty(pre + tid);
+  else {
+    const v = JSON.stringify(pulita);
+    if (v.length > 8500) throw new Error('La lista è troppo lunga: togli qualche voce conclusa.');
+    p.setProperty(pre + tid, v);
+  }
+  return pulita;
 }
 
 function rigaDaBozza_(b) {

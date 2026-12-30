@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>AIV Task</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cpath%20d%3D%22M32%202%2058%2017v30L32%2062%206%2047V17z%22%20fill%3D%22%23ffd23f%22%20stroke%3D%22%231d1d1f%22%20stroke-width%3D%222%22/%3E%3Cpath%20d%3D%22M20.5%2046%2029%2018h6l8.5%2028h-6.2l-1.8-6.4h-7l-1.8%206.4zm9.4-11.6h4.2L32%2026.6z%22%20fill%3D%22%231d1d1f%22/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--dim:#6b6860;--line:#e2dfd8;--aiv:#ffd23f;--rosso:#c0392b;--verde:#2e7d32;--giallo:#fff2cc;--we:#efede8}
 *{box-sizing:border-box}
@@ -158,6 +159,28 @@ header .cerca button{position:absolute;right:4px;top:50%;transform:translateY(-5
 .menu .conl button{border:0;padding:0 6px;color:var(--rosso);background:none}
 .menu .conadd{display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px}
 .riga.trovata .nome{box-shadow:inset 4px 0 0 var(--aiv)}
+
+.testa .nome{position:sticky}
+.maniglia{position:absolute;top:0;right:0;width:9px;height:100%;cursor:col-resize;z-index:3}
+.maniglia:hover,.maniglia:active{background:linear-gradient(90deg,transparent 3px,var(--aiv) 3px,var(--aiv) 6px,transparent 6px)}
+.g.inizio{border-left:2px solid var(--dim)}
+.nome.apri,.task{cursor:pointer}
+
+/* scheda della task con le sottotask personali */
+dialog.scheda{border:1px solid var(--line);border-radius:14px;padding:0;width:min(560px,94vw);max-height:88vh;color:var(--ink);background:var(--card)}
+dialog.scheda::backdrop{background:#0006}
+.scheda .in{padding:18px 20px 20px;overflow:auto;max-height:88vh}
+.scheda .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.scheda h3{margin:0;font-size:17px}
+.scheda .x{border:0;background:none;font-size:20px;padding:0 6px;color:var(--dim)}
+.scheda .conn{display:block;margin-top:8px}
+.scheda h4{margin:16px 0 2px;font-size:14px}
+.sub{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.sub input[type=checkbox]{width:17px;height:17px;margin:0}
+.sub.f span{text-decoration:line-through;color:var(--dim)}
+.sub button{border:0;background:none;padding:2px 6px;font-size:13px;color:var(--dim)}
+.sub button:hover{color:var(--ink)}
+.subadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.task{grid-template-columns:1fr}}
 </style>
 </head>
@@ -169,6 +192,7 @@ header .cerca button{position:absolute;right:4px;top:50%;transform:translateY(-5
 </header>
 <main id="app"><p class="muted">Carico…</p></main>
 <div class="msg" id="msg"></div>
+<dialog class="scheda" id="scheda" aria-label="Dettagli della task"></dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -192,6 +216,7 @@ const api = mem.get('api');
 let codice = mem.get('codice'), nome = mem.get('nome');
 let D = null, vista = mem.get('vista') || 'mie', mostraConcluse = false, controllata = null;
 let meseVisto = null, filtroChi = mem.get('filtro') || '', meseConcluse = false;
+let mostraFili = mem.get('fili') !== '0', larghNome = +(mem.get('nomeW') || 280);
 let filtroMs = mem.get('filtroMs') || '', filtroMod = mem.get('filtroMod') || '', msAperta = null, msPassate = false;
 
 async function chiama(azione, extra){
@@ -229,7 +254,7 @@ async function avvio(){
 function dopoDati(daCache){
   if(!nome || !D.team.includes(nome)) return schermataNome();
   $('#chi').innerHTML = `${esc(nome)} <button id="cambia">Cambia</button>`;
-  $('#cambia').onclick = () => { nome = ''; mem.set('nome',''); schermataNome(); };
+  $('#cambia').onclick = () => { nome = ''; mieTodo = null; mem.set('nome',''); schermataNome(); };
   if(!daCache && vista === 'nuova' && $('#f-task')) { sync(''); return; } // non cancellare il modulo mentre si scrive
   render();
   sync(daCache ? 'Aggiorno…' : '');
@@ -397,18 +422,69 @@ function disegnaFili(){
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('class', 'fili');
   el.setAttribute('width', box.scrollWidth); el.setAttribute('height', box.scrollHeight); el.innerHTML = svg; box.append(el);
 }
-addEventListener('resize', () => { if(vista === 'mese' && !query) disegnaFili(); });
+addEventListener('resize', () => { if(vista === 'mese' && !query && mostraFili) disegnaFili(); });
 // clic su una task in elenco: apre o chiude la frase delle connessioni
 document.addEventListener('click', e => {
   const v = e.target.closest('[data-vai]');
   if(v){ e.preventDefault(); cerca('#' + v.dataset.vai); return; }
-  const t = e.target.closest('.task'); if(t && !e.target.closest('input,button,a,label,select')) t.classList.toggle('aperta');
+  if(e.target.closest('input,button,a,label,select,textarea,#menu,dialog')) return;
+  const el = e.target.closest('.task[data-r], .riga[data-r] .nome.apri'); if(!el) return;
+  const t = D.tasks.find(x => x.riga === +el.closest('[data-r]').dataset.r); if(t) apriScheda(t);
 });
+
+/* ---------- scheda della task e sottotask personali (le vede solo chi le scrive) ---------- */
+let mieTodo = null;   // { numero task: [{id, t, f}] }, letto dallo script alla prima apertura
+async function caricaTodo(){ if(mieTodo) return mieTodo; mieTodo = await chiama('todo', { nome }); return mieTodo; }
+async function apriScheda(t){
+  const d = $('#scheda'), st = t.s3 ? 'Concluso' : t.s2 ? '50%' : t.s1 ? 'Iniziato' : 'Da iniziare';
+  const disegna = () => {
+    const l = (mieTodo && mieTodo[t.id]) || [];
+    d.innerHTML = `<div class="in"><div class="top"><h3>${t.id ? `<span class="muted">#${esc(t.id)}</span> ` : ''}${esc(t.task)}</h3><button class="x" id="s-chiudi" aria-label="Chiudi">✕</button></div>
+      <div class="muted">${t.ms ? esc(t.ms) + ' · ' : ''}${esc(t.chi || 'senza assegnatario')} · ${gg(t.ini)} → ${gg(t.fine)} · ${st}</div>
+      ${fraseConn(t)}
+      <h4>Le mie sottotask</h4><div class="muted">Le vedi solo tu. Con ⬆ trasformi una sottotask in una proposta di task.</div>
+      ${!t.id ? '<p class="muted">Questa task non ha ancora un numero nel foglio.</p>' : !mieTodo ? '<p class="muted">Carico…</p>' : `<div id="s-lista">${l.map(x => `<div class="sub${x.f ? ' f' : ''}" data-s="${esc(x.id)}">
+        <input type="checkbox"${x.f ? ' checked' : ''} aria-label="Fatta"><span>${esc(x.t)}</span>
+        <button data-su="up" title="Levelup: proponi come task">⬆ Levelup</button><button data-su="del" aria-label="Elimina la sottotask" title="Elimina">✕</button></div>`).join('') || '<p class="muted" style="margin:6px 0">Ancora nessuna sottotask.</p>'}</div>
+        <div class="subadd"><input id="s-nuova" placeholder="Nuova sottotask" maxlength="300" aria-label="Nuova sottotask"><button class="primary" id="s-agg">Aggiungi</button></div>`}</div>`;
+    $('#s-chiudi').onclick = () => d.close();
+    if(!mieTodo || !t.id) return;
+    const salva = async lista => {
+      const prima = mieTodo[t.id]; mieTodo[t.id] = lista; disegna();
+      try{ mieTodo[t.id] = await chiama('todoSalva', { nome, id: t.id, lista }); }
+      catch(e){ mieTodo[t.id] = prima; disegna(); avviso(e.message); }
+    };
+    const aggiungi = () => { const v = $('#s-nuova').value.trim(); if(!v) return; salva([...l, { id: Date.now().toString(36), t: v, f: false }]); setTimeout(() => $('#s-nuova') && $('#s-nuova').focus(), 0); };
+    $('#s-agg').onclick = aggiungi;
+    $('#s-nuova').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); aggiungi(); } };
+    d.querySelectorAll('.sub').forEach(r => {
+      const id = r.dataset.s;
+      r.querySelector('input').onchange = e => salva(l.map(x => x.id === id ? { ...x, f: e.target.checked } : x));
+      r.querySelector('[data-su=del]').onclick = () => salva(l.filter(x => x.id !== id));
+      r.querySelector('[data-su=up]').onclick = () => { d.close(); levelup(t, l.find(x => x.id === id)); };
+    });
+  };
+  disegna(); if(!d.open) d.showModal();
+  if(!mieTodo && t.id){ try{ await caricaTodo(); }catch(e){ mieTodo = null; avviso(e.message); } if(d.open) disegna(); }
+}
+// levelup: apre "Proponi una task" già compilato con la sottotask
+function levelup(t, x){
+  if(!x) return;
+  query = ''; $('#cerca').value = ''; $('#cercaVia').hidden = true;
+  vista = 'nuova'; render();
+  $('#f-task').value = x.t;
+  if(t.ms) $('#f-ms').value = t.ms;
+  if(t.prog) $('#f-prog').value = t.prog;
+  if(t.mod) $('#f-mod').value = t.mod;
+  $('#f-note').value = `Sottotask di #${t.id} ${t.task}`;
+  $('#f-fine').value = t.fine || '';
+  avviso('Proposta precompilata: controlla date e assegnatari, poi Controlla e Invia');
+}
 
 /* ---------- ricerca su tutte le task ---------- */
 let query = '';
 // query tiene il testo pulito per la ricerca; la casella resta com'è scritta, spazi compresi
-function cerca(q, daTastiera){ query = String(q).trim(); const i = $('#cerca'); if(i && !daTastiera) i.value = q; $('#cercaVia').hidden = !i.value; chiudiMenu(); render(); }
+function cerca(q, daTastiera){ $('#scheda').open && $('#scheda').close(); query = String(q).trim(); const i = $('#cerca'); if(i && !daTastiera) i.value = q; $('#cercaVia').hidden = !i.value; chiudiMenu(); render(); }
 function trova(q){
   const parole = q.toLowerCase().split(/\s+/).filter(Boolean);
   return D.tasks.filter(t => {
@@ -551,74 +627,88 @@ function vistaMilestone(){
 
 /* ---------- vista mensile ---------- */
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+// finestra della vista mensile: 10 giorni prima e 30 dopo la data di riferimento
+// (oggi, oppure il 1° del mese scelto con le frecce)
+let meseRif = null;
+const piuGiorni = (isoD, n) => { const d = new Date(isoD + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 function vistaMese(){
-  if(!meseVisto){ const o = new Date(D.oggi + 'T12:00:00'); meseVisto = { a: o.getFullYear(), m: o.getMonth() }; }
-  const { a, m } = meseVisto, nGiorni = new Date(a, m + 1, 0).getDate();
-  const primo = iso(new Date(a, m, 1)), ultimo = iso(new Date(a, m, nGiorni));
-  const giorni = [...Array(nGiorni)].map((_, i) => new Date(a, m, i + 1));
+  const oggiD = new Date(D.oggi + 'T12:00:00');
+  const rif = meseRif ? iso(new Date(meseRif.a, meseRif.m, 1)) : D.oggi;
+  const primo = piuGiorni(rif, -10), ultimo = piuGiorni(rif, 30);
+  const giorni = []; for(let x = primo; x <= ultimo; x = piuGiorni(x, 1)) giorni.push(new Date(x + 'T12:00:00'));
+  const nGiorni = giorni.length, pos = isoD => giorni.findIndex(d => iso(d) === isoD) + 1;   // 1 = primo giorno visibile
   const msMese = D.milestones.filter(x => x.fine && x.fine >= primo && x.fine <= ultimo).sort((x,y) => x.fine.localeCompare(y.fine));
-  const giorniMs = new Set(msMese.map(x => +x.fine.slice(8)));
+  const giorniMs = new Set(msMese.map(x => pos(x.fine)));
   const task = D.tasks
     .filter(t => (t.ini || t.fine) && (t.ini || t.fine) <= ultimo && (t.fine || t.ini) >= primo)
     .filter(t => !filtroChi || t.chi.split(',').map(s => s.trim()).includes(filtroChi))
     .filter(t => meseConcluse || !t.s3)
     .sort((x,y) => (x.ini||x.fine).localeCompare(y.ini||y.fine) || (x.fine||'').localeCompare(y.fine||''));
 
-  const C0 = 5; // colonne: nome, I, P, C, poi i giorni (dalla 5)
+  const C0 = 5; // colonne: nome, I, 50, C, poi i giorni (dalla 5)
   const cols = `var(--nome) repeat(3,28px) repeat(${nGiorni},30px)`;
   const celle = (extra) => giorni.map((d, i) => {
     const cl = ['g'];
     if(d.getDay() === 0 || d.getDay() === 6) cl.push('we');
     if(iso(d) === D.oggi) cl.push('oggi');
+    if(d.getDate() === 1) cl.push('inizio');
     if(giorniMs.has(i + 1)) cl.push('ms');
-    return `<div class="${cl.join(' ')}" style="grid-column:${C0 + i}">${extra ? extra(d) : ''}</div>`;
+    return `<div class="${cl.join(' ')}" style="grid-column:${C0 + i}">${extra ? extra(d, i) : ''}</div>`;
   }).join('');
   const stSticky = i => `style="grid-column:${2 + i};left:calc(var(--nome) + ${i * 28}px)"`;
-
-  const testa = `<div class="riga testa"><div class="nome" style="grid-column:1">Task <span class="muted">${task.length}</span></div>
+  const testa = `<div class="riga testa"><div class="nome" style="grid-column:1">Task <span class="muted">${task.length}</span><span class="maniglia" id="maniglia" title="Trascina per allargare o ridurre la colonna" aria-hidden="true"></span></div>
     ${STATI.map(([k,l,s], i) => `<div class="st h" ${stSticky(i)} title="${l}">${s}</div>`).join('')}
-    ${celle(d => `<span>${GS[d.getDay()]}</span><b>${d.getDate()}</b>`)}</div>`;
-
+    ${celle((d, i) => `<span>${d.getDate() === 1 || i === 0 ? MESI[d.getMonth()].slice(0,3).toLowerCase() : GS[d.getDay()]}</span><b>${d.getDate()}</b>`)}</div>`;
   const righeMs = msMese.map(x => {
-    const g = +x.fine.slice(8), col = C0 + g - 1, vicinoFine = nGiorni - g < 9;
+    const g = pos(x.fine), col = C0 + g - 1, vicinoFine = nGiorni - g < 9;
     const lab = `<div class="mslab${vicinoFine ? ' sx' : ''}" style="grid-column:${vicinoFine ? `${C0} / ${col}` : `${col + 1} / ${C0 + nGiorni}`}">#${x.n} ${esc(x.nome)} · ${gg(x.fine)}</div>`;
     return `<div class="riga msrow"><div class="nome" style="grid-column:1">Milestone #${x.n}</div>
       ${STATI.map((_, i) => `<div class="st" ${stSticky(i)}></div>`).join('')}
       ${celle()}<div class="msbar" style="grid-column:${col}"></div>${lab}</div>`;
   }).join('');
-
   const righe = task.map(t => {
     const ini = t.ini || t.fine, fine = t.fine || t.ini;
-    const gi = ini < primo ? 1 : +ini.slice(8), gf = fine > ultimo ? nGiorni : +fine.slice(8);
+    const gi = ini < primo ? 1 : pos(ini), gf = fine > ultimo ? nGiorni : pos(fine);
     const cl = ['bar']; if(ini < primo) cl.push('aperta-i'); if(fine > ultimo) cl.push('aperta-f');
     const ok = puoModificare(t);
     return `<div class="riga${t.s3 ? ' fatta' : ''}" data-r="${t.riga}">
-      <div class="nome" style="grid-column:1" title="${esc(t.task)}${t.ms ? '\n' + esc(t.ms) : ''}\n${gg(t.ini)} → ${gg(t.fine)}">
-        <div class="t">${esc(t.task)}</div><div class="c">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < D.oggi ? 'late' : ''}">${gg(t.fine)}</span></div>${bottoneGest(t)}</div>
+      <div class="nome apri" style="grid-column:1" title="${esc(t.task)}${t.ms ? '\n' + esc(t.ms) : ''}\n${gg(t.ini)} → ${gg(t.fine)}">
+        <div class="t">${esc(t.task)}${contaConn(t)}</div><div class="c">${esc(t.chi)} · ${gg(t.ini)} → <span class="${!t.s3 && t.fine && t.fine < D.oggi ? 'late' : ''}">${gg(t.fine)}</span></div>${bottoneGest(t)}</div>
       ${STATI.map(([k,l], i) => `<div class="st" ${stSticky(i)}><input type="checkbox" data-k="${k}" title="${l}" aria-label="${l}"${t[k] ? ' checked' : ''}${ok ? '' : ' disabled'}></div>`).join('')}
       ${celle()}<div class="${cl.join(' ')}" style="grid-column:${C0 + gi - 1} / ${C0 + gf}"></div></div>`;
   }).join('');
 
   const persone = [...D.team].sort();
+  const titolo = meseRif ? `${MESI[meseRif.m]} ${meseRif.a}` : 'Da oggi';
   $('#vista').innerHTML = `<div class="barra">
-      <button id="prec" aria-label="Mese precedente">◀</button><h2>${MESI[m]} ${a}</h2><button id="succ" aria-label="Mese successivo">▶</button>
-      <button id="oggi">Oggi</button>
+      <button id="prec" aria-label="Mese precedente">◀</button><h2>${titolo} <span class="muted">${gg(primo)} → ${gg(ultimo)}</span></h2><button id="succ" aria-label="Mese successivo">▶</button>
+      <button id="oggi"${meseRif ? '' : ' disabled'}>Oggi</button>
       <select id="filtro" aria-label="Filtra per persona"><option value="">Tutto il team</option>${persone.map(p => `<option${p===filtroChi?' selected':''}>${esc(p)}</option>`).join('')}</select>
       <label class="ck"><input type="checkbox" id="mc"${meseConcluse ? ' checked' : ''}>Mostra le concluse</label>
+      ${sonoSup() ? `<label class="ck"><input type="checkbox" id="mf"${mostraFili ? ' checked' : ''}>Connessioni</label>` : ''}
       <span class="muted">I = Iniziato · 50 = a metà · C = Concluso</span></div>
-    <div class="mese" style="--cols:${cols};--nome:280px">${testa}${righeMs}${righe || `<div class="riga"><div class="nome" style="grid-column:1"><span class="muted">Nessuna task in questo mese.</span></div></div>`}</div>`;
+    <div class="mese" style="--cols:${cols};--nome:${larghNome}px">${testa}${righeMs}${righe || `<div class="riga"><div class="nome" style="grid-column:1"><span class="muted">Nessuna task in questo periodo.</span></div></div>`}</div>`;
 
-  const sposta = d => { const x = new Date(a, m + d, 1); meseVisto = { a: x.getFullYear(), m: x.getMonth() }; vistaMese(); };
+  // le frecce passano al mese prima o dopo; dalla vista "Da oggi" partono dal mese di oggi
+  const sposta = d => { const base = meseRif || { a: oggiD.getFullYear(), m: oggiD.getMonth() }; const x = new Date(base.a, base.m + d, 1); meseRif = { a: x.getFullYear(), m: x.getMonth() }; vistaMese(); };
   $('#prec').onclick = () => sposta(-1);
   $('#succ').onclick = () => sposta(1);
-  $('#oggi').onclick = () => { meseVisto = null; vistaMese(); };
-  requestAnimationFrame(disegnaFili);
+  $('#oggi').onclick = () => { meseRif = null; vistaMese(); };
+  if(mostraFili) requestAnimationFrame(disegnaFili);
+  $('#mf') && ($('#mf').onchange = e => { mostraFili = e.target.checked; mem.set('fili', mostraFili ? '1' : '0'); if(mostraFili) disegnaFili(); else { const f = $('.mese .fili'); f && f.remove(); } });
   $('#filtro').onchange = e => { filtroChi = e.target.value; mem.set('filtro', filtroChi); vistaMese(); };
   $('#mc').onchange = e => { meseConcluse = e.target.checked; vistaMese(); };
   document.querySelectorAll('.mese .st input').forEach(c => c.onchange = async () => {
     const t = D.tasks.find(x => x.riga === +c.closest('.riga').dataset.r);
     if(await cambiaStato(c, t, c.dataset.k) && c.dataset.k === 's3') vistaMese();
   });
+  // colonna Task ridimensionabile trascinando il bordo destro dell'intestazione
+  $('#maniglia').onpointerdown = e => {
+    e.preventDefault(); const box = $('.mese'), x0 = e.clientX, w0 = larghNome;
+    const muovi = ev => { larghNome = Math.max(160, Math.min(700, Math.round(w0 + ev.clientX - x0))); box.style.setProperty('--nome', larghNome + 'px'); if(mostraFili) disegnaFili(); };
+    const fine = () => { removeEventListener('pointermove', muovi); removeEventListener('pointerup', fine); mem.set('nomeW', String(larghNome)); };
+    addEventListener('pointermove', muovi); addEventListener('pointerup', fine);
+  };
 }
 
 /* ---------- proponi una task ---------- */
